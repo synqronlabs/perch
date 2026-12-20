@@ -136,8 +136,8 @@ func TestSuggestSubcommand(t *testing.T) {
 }
 
 func TestSetupDryRunDoesNotRequireAuthorization(t *testing.T) {
-	t.Setenv("MXRAVEN_API_TOKEN", "")
-	t.Setenv("MXRAVEN_CLIENT_ID", "")
+	t.Setenv("CORBIE_API_TOKEN", "")
+	t.Setenv("CORBIE_CLIENT_ID", "")
 	dir := t.TempDir()
 	var code int
 	out, _ := captureOutput(t, func() {
@@ -155,8 +155,8 @@ func TestSetupDryRunDoesNotRequireAuthorization(t *testing.T) {
 }
 
 func TestSetupWithoutTokenRequiresClientID(t *testing.T) {
-	t.Setenv("MXRAVEN_API_TOKEN", "")
-	t.Setenv("MXRAVEN_CLIENT_ID", "")
+	t.Setenv("CORBIE_API_TOKEN", "")
+	t.Setenv("CORBIE_CLIENT_ID", "")
 	dir := t.TempDir()
 	var code int
 	_, errOut := captureOutput(t, func() {

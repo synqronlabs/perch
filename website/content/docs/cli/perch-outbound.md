@@ -14,7 +14,7 @@ perch outbound [OPTIONS] COMMAND
 
 ## Description
 
-Inspect the outbound table populated by the submission relay. It shows acceptance and later delivery attempts reported by mxRaven.
+Inspect the outbound table populated by the submission relay. It shows acceptance and later delivery attempts reported by Corbie.
 
 ## Options
 

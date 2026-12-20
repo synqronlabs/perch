@@ -9,10 +9,10 @@ Ask which layer is failing:
 
 - **Client can't connect** — wrong address, serve down, firewall, TLS mismatch.
 - **Login fails** — password, disabled account, throttle, wrong credential type.
-- **Inbound mail missing** — mxRaven delivery, account/alias resolution, Junk,
+- **Inbound mail missing** — Corbie delivery, account/alias resolution, Junk,
   S3 reconcile, dead letters.
 - **Outbound mail missing/failed** — submission listener, sender authorization,
-  upstream mxRaven, retry/deferral, outbound table.
+  upstream Corbie, retry/deferral, outbound table.
 - **Search/read is wrong** — wrong mailbox, flags, FTS index, message parsing.
 - **Service won't stay up** — config/permissions/TLS/systemd sandbox.
 
@@ -61,8 +61,8 @@ means the failure is at the last printed check.
 | `S3: ok (bucket)` | endpoint/credentials/bucket worked |
 | `S3 objects under "prefix": N` | listing works; compare with expected mail volume |
 | `S3 spool: N objects, B bytes (limit L)` | local cache pressure |
-| `mxRaven … listener …: ok` | notification stream credentials accepted |
-| `mxRaven submission: ok` | STARTTLS + auth to the submission host worked |
+| `Corbie … listener …: ok` | notification stream credentials accepted |
+| `Corbie submission: ok` | STARTTLS + auth to the submission host worked |
 
 ## 4. Config and startup failures
 
@@ -80,8 +80,8 @@ recognizing:
 | `storage.s3.secret_key or secret_key_env is required in s3 mode` | set a secret or env var name |
 | `tls.cert_file and tls.key_file must be set together` | supply both or neither |
 | `tls.acme.domains is required when ACME is enabled` | add domains |
-| `mxraven.listeners[N] requires key_prefix and a secret` | fill in listener credentials |
-| `mxraven.listeners[N].kind must be mta or submission` | correct the kind |
+| `corbie.listeners[N] requires username and a secret` | fill in listener credentials |
+| `corbie.listeners[N].kind must be mta or submission` | correct the kind |
 | `at least one listener address is required` | set an IMAP or submission address |
 | `limits.max_message_bytes must be positive` | fix the limit |
 
@@ -123,7 +123,8 @@ Log lines:
 - `IMAP login throttled` — `authlimit` blocked the remote/username pair after
   repeated failures. Wait for the window or fix the credential; do not hammer.
 - `IMAP login failed` with no error — generic verification failure; check the
-  account is enabled and the password is the account password, not the API key.
+  account is enabled and the password is the account password, not the Corbie
+  workspace API token or listener credential.
 
 Checklist:
 
@@ -139,8 +140,8 @@ Checklist:
 
 ## 6. Inbound mail missing
 
-Inbound is delivered by mxRaven over an outbound WebSocket; there is no public
-SMTP port. A message can be accepted by mxRaven but never appear locally.
+Inbound is delivered by Corbie over an outbound WebSocket; there is no public
+SMTP port. A message can be accepted by Corbie but never appear locally.
 
 Evidence:
 
@@ -153,20 +154,20 @@ journalctl -u perch -n 200 --no-pager | grep -Ei 'inbound|matching|dead|s3|recon
 
 Log lines and causes:
 
-- `no mxRaven listeners configured; inbound and submission events will not be consumed`
-  — add `mxraven.listeners` with the `mta`/`submission` keys.
+- `no Corbie listeners configured; inbound and submission events will not be consumed`
+  — add `corbie.listeners` with the `mta`/`submission` keys.
 - `notification stream error` / `submission notification consumer stopped` —
-  WebSocket credentials, network, or mxRaven outage.
+  WebSocket credentials, network, or Corbie outage.
 - `inbound message has no matching account` with `task` and `recipients` — the
   recipient has no primary address, alias, catch-all, or plus-address match.
   This also happens when the only matching account is **disabled**. Add the
   account/alias or enable it. The raw message is stored as a dead letter.
 - `accepted event has no recipients` — malformed accepted event; inspect the
-  mxRaven task.
+  Corbie message.
 - `cannot parse mailbox from S3 key` / `S3 object has no matching account` —
   S3 key template and mailbox address disagree; fix the template and
   reconcile.
-- `mxRaven S3 archive attempt failed` — S3 credentials/endpoint/bucket; the
+- `Corbie S3 archive attempt failed` — S3 credentials/endpoint/bucket; the
   local copy may still exist if the spool is enabled.
 - Spam/malware verdicts route to `Junk`, not `INBOX`. Search both.
 
@@ -189,16 +190,16 @@ Evidence:
 ```sh
 perch mail caps --config "$cfg"
 perch outbound list --config "$cfg" --limit 20
-journalctl -u perch -n 200 --no-pager | grep -Ei 'submission|outbound|relay|mxraven'
+journalctl -u perch -n 200 --no-pager | grep -Ei 'submission|outbound|relay|Corbie'
 ```
 
 Client-side errors:
 
 - `submission listener is not configured` — add a submission listener or pass
   `--smtp-server`.
-- `cannot connect to mxRaven submission: …` — network, TLS, or listener key
+- `cannot connect to Corbie submission: …` — network, TLS, or listener key
   problem. `doctor` tests the same path.
-- `upstream submission failed` / `upstream command failed` — mxRaven rejected
+- `upstream submission failed` / `upstream command failed` — Corbie rejected
   or broke the SMTP conversation; the real response is in the SMTP error and
   may be in `outbound` details.
 - `sender not authorized` / `553` — `From` must be the account's primary
@@ -213,12 +214,12 @@ Outbound status meanings:
 
 | Status | Meaning |
 | --- | --- |
-| `accepted` | mxRaven accepted the message; delivery attempts may follow |
+| `accepted` | Corbie accepted the message; delivery attempts may follow |
 | `delivered` | destination accepted it |
 | `deferred` | temporary failure; retry is expected (`next_retry_at`) |
 | `failed` | permanent failure; inspect SMTP code/enhanced status/reason |
 | `expired` | delivery deadline passed |
-| `suppressed` | mxRaven suppressed delivery (policy/suppression list) |
+| `suppressed` | Corbie suppressed delivery (policy/suppression list) |
 
 The `outbound list` table omits `reason` and `remote_response`. Read them
 read-only:
@@ -253,7 +254,7 @@ Check:
 - `force_path_style` matches the provider (needed by some MinIO/R2 setups).
 - `key_template` starts with `storage.s3.prefix`, contains `{{.task.id}}`, ends
   in `.eml`, and identifies the mailbox address.
-- mxRaven's `S3_STORE` rule writes to the same bucket/prefix.
+- The MTA listener routing script archives through the configured Corbie storage integration, and `storage.s3.key_template` maps to the same bucket/prefix.
 - `serve` reconciles at startup and every `reconcile_every` (default `5m`).
 - `spool` keeps a bounded local copy; `spool_max_bytes` is enforced by `gc`.
 

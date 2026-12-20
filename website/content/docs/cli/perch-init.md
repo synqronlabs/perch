@@ -14,7 +14,7 @@ perch init [OPTIONS]
 
 ## Description
 
-init writes a self-contained perch.yaml and initializes the SQLite database without contacting mxRaven. It is intended for local testing or for deployments where mxRaven is provisioned separately.
+init writes a self-contained perch.yaml and initializes the SQLite database without contacting Corbie. It is intended for local testing or for deployments where Corbie is provisioned separately.
 
 If --email is set, init also creates the first account and its default mailbox set. Use --self-signed to generate a local TLS certificate for LAN clients.
 

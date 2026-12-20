@@ -12,13 +12,13 @@ Command reference generated from the `perch` command tree. Every command also ac
 | Command | Description |
 | --- | --- |
 | [perch init](perch-init.md) | create a local configuration and optional first account |
-| [perch setup](perch-setup.md) | create the mxRaven domain, listeners, keys, and routes |
+| [perch setup](perch-setup.md) | create the Corbie domain, listeners, credentials, and routing script |
 | [perch serve](perch-serve.md) | run IMAP, submission, and the notification consumer |
 | [perch account](perch-account.md) | add, list, password, disable, enable, or delete accounts |
 | [perch alias](perch-alias.md) | manage address aliases and catch-all domains |
 | [perch mailbox](perch-mailbox.md) | list mailboxes for an account |
 | [perch mail](perch-mail.md) | list, search, fetch, and send mail |
-| [perch doctor](perch-doctor.md) | check the database, TLS, S3, and mxRaven connectivity |
+| [perch doctor](perch-doctor.md) | check the database, TLS, S3, and Corbie connectivity |
 | [perch backup](perch-backup.md) | write a consistent SQLite backup |
 | [perch reconcile](perch-reconcile.md) | force one S3 bucket reconciliation pass |
 | [perch gc](perch-gc.md) | remove orphan blobs, old dead letters, and S3 tombstones |

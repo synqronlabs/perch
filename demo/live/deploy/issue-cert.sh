@@ -1,12 +1,12 @@
 #!/bin/bash
 # Issue and install a Let's Encrypt certificate using the nginx webroot.
-# Run only after tryperch.mxraven.com and mail.tryperch.mxraven.com resolve to
+# Run only after tryperch.corbie.sh and mail.tryperch.corbie.sh resolve to
 # this host and port 80 is reachable from the internet.
 set -euo pipefail
 export HOME=/root
-DEMO_HOST="${DEMO_HOST:-tryperch.mxraven.com}"
-MAIL_HOST="${MAIL_HOST:-mail.tryperch.mxraven.com}"
-EMAIL="${ACME_EMAIL:-admin@mxraven.com}"
+DEMO_HOST="${DEMO_HOST:-tryperch.corbie.sh}"
+MAIL_HOST="${MAIL_HOST:-mail.tryperch.corbie.sh}"
+EMAIL="${ACME_EMAIL:-admin@corbie.sh}"
 ACME=/root/.acme.sh/acme.sh
 
 if [ ! -x "$ACME" ]; then

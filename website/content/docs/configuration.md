@@ -53,27 +53,29 @@ limits:
   max_message_bytes: 26214400
   max_recipients: 100
 
-mxraven:
-  submission_host: smtp.mxraven.email
+corbie:
+  submission_host: smtp.corbie.mx
   submission_port: 587
-  notification_url: wss://notifications.mxraven.com
-  feedback_url: https://api.mxraven.com
+  notification_url: wss://nats.corbie.sh
+  feedback_url: https://api.corbie.sh
   listeners:
     - id: ...
       kind: mta
-      key_prefix: ...
-      key_secret_env: PERCH_MXRAVEN_KEY_SECRET
+      username: crb_mta_...
+      secret_env: PERCH_CORBIE_MTA_SECRET
       consumer: notify-...
     - id: ...
       kind: submission
-      key_prefix: ...
-      key_secret_env: PERCH_MXRAVEN_SUBMISSION_KEY_SECRET
+      username: crb_tx_...
+      secret_env: PERCH_CORBIE_SUBMISSION_SECRET
 ```
 
-Secrets can be inline (protected by file permissions) or referenced through
-environment variables. The mxRaven control-plane credential is used only by
-`perch setup` and is never written to the config. Setup normally uses browser
-approval; `MXRAVEN_API_TOKEN` selects the legacy token path.
+Each listener entry holds a Corbie **listener credential** (`username` +
+`secret`), not a workspace API token. Secrets can be inline (protected by file
+permissions) or referenced through environment variables. The Corbie
+control-plane credential is used only by `perch setup` and is never written to
+the config. Setup normally uses browser approval; pass `--token` or set
+`CORBIE_API_TOKEN` for unattended setup.
 
 ## Environment overrides
 
@@ -85,12 +87,12 @@ approval; `MXRAVEN_API_TOKEN` selects the legacy token path.
 | `PERCH_IMAP_USER` | Default username for `perch mail` |
 | `PERCH_IMAP_PASSWORD` | Password for `perch mail` |
 | `PERCH_S3_SECRET_KEY` | Default S3 secret environment variable |
-| `PERCH_MXRAVEN_KEY_SECRET` | mxRaven MTA listener secret |
-| `PERCH_MXRAVEN_SUBMISSION_KEY_SECRET` | mxRaven submission listener secret |
-| `MXRAVEN_API_TOKEN` | Legacy control-plane token for non-interactive setup |
-| `MXRAVEN_ISSUER` | Override the mxRaven identity issuer URL |
-| `MXRAVEN_DASHBOARD_URL` | Override the mxRaven dashboard approval URL |
-| `MXRAVEN_CLIENT_ID` | Override the registered perch connected-app client ID |
+| `PERCH_CORBIE_MTA_SECRET` | Corbie MTA listener secret |
+| `PERCH_CORBIE_SUBMISSION_SECRET` | Corbie submission listener secret |
+| `CORBIE_API_TOKEN` | Workspace API token for non-interactive setup |
+| `CORBIE_ISSUER` | Override the Corbie identity issuer URL |
+| `CORBIE_DASHBOARD_URL` | Override the Corbie dashboard approval URL |
+| `CORBIE_CLIENT_ID` | Override the registered perch connected-app client ID |
 
 ## TLS
 

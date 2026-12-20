@@ -4,9 +4,9 @@
 #   perch, previewd, terminal.tar.gz, perch.yaml
 set -euo pipefail
 
-DEMO_HOST="${DEMO_HOST:-tryperch.mxraven.com}"
-MAIL_HOST="${MAIL_HOST:-mail.tryperch.mxraven.com}"
-ACCOUNT_DOMAIN="${ACCOUNT_DOMAIN:-tryperch.mxraven.com}"
+DEMO_HOST="${DEMO_HOST:-tryperch.corbie.sh}"
+MAIL_HOST="${MAIL_HOST:-mail.tryperch.corbie.sh}"
+ACCOUNT_DOMAIN="${ACCOUNT_DOMAIN:-tryperch.corbie.sh}"
 PUBLIC_IP="${PUBLIC_IP:-}"
 TURNSTILE_SITE_KEY="${TURNSTILE_SITE_KEY:-}"
 TURNSTILE_SECRET_KEY="${TURNSTILE_SECRET_KEY:-}"

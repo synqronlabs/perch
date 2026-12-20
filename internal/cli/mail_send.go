@@ -68,8 +68,8 @@ func mailCapabilitiesCommand() *cli.Command {
 		UsageText: `perch mail caps [flags]
 
 Prints the EHLO extensions of the configured submission server. Use
---smtp-server to inspect another server, for example mxRaven:
-  perch mail caps --smtp-server smtp.mxraven.email:587`,
+--smtp-server to inspect another server, for example Corbie:
+  perch mail caps --smtp-server smtp.corbie.mx:587`,
 		Action: runMailCapabilities,
 	}
 }

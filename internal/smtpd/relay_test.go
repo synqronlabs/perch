@@ -86,7 +86,7 @@ func TestRelayToUpstream(t *testing.T) {
 	defer upstreamCancel()
 	backend := &fakeBackend{got: make(chan []byte, 1)}
 	upstream := server.NewServer(backend, server.ServerConfig{
-		Domain: "fake.mxraven.test", TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}},
+		Domain: "fake.corbie.test", TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}},
 		AllowInsecureAuth: false, MaxMessageBytes: 1 << 20,
 	})
 	go func() { _ = upstream.Serve(upstreamCtx, upstreamLn) }()
@@ -97,10 +97,10 @@ func TestRelayToUpstream(t *testing.T) {
 	cfg := config.Default()
 	cfg.DataDir = t.TempDir()
 	cfg.Hostname = "localhost"
-	cfg.MXRaVen.SubmissionHost = "127.0.0.1"
-	cfg.MXRaVen.SubmissionPort = mustAtoi(t, upstreamPort)
-	cfg.MXRaVen.Listeners = []config.ListenerConfig{{
-		ID: "submission-listener", Kind: "submission", KeyPrefix: "key", KeySecret: "secret",
+	cfg.Corbie.SubmissionHost = "127.0.0.1"
+	cfg.Corbie.SubmissionPort = mustAtoi(t, upstreamPort)
+	cfg.Corbie.Listeners = []config.ListenerConfig{{
+		ID: "submission-listener", Kind: "submission", Username: "key", SecretValue: "secret",
 	}}
 	localLn, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -186,4 +186,17 @@ func mustAtoi(t *testing.T, value string) int {
 		t.Fatal(err)
 	}
 	return n
+}
+
+func TestResponseErrorStripsUpstreamEnhancedCode(t *testing.T) {
+	err := responseError(&client.ClientResponse{
+		Code: 550, EnhancedCode: "5.7.1",
+		Message: "5.7.1 MAIL FROM must use a verified domain granted to this submission listener",
+	})
+	if err.Code != 550 || err.EnhancedCode.String() != "5.7.1" {
+		t.Fatalf("error = %+v", err)
+	}
+	if got, want := err.Message, "MAIL FROM must use a verified domain granted to this submission listener"; got != want {
+		t.Fatalf("message = %q, want %q", got, want)
+	}
 }

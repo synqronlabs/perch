@@ -30,10 +30,10 @@ credential handling, and side effects.
 | `PERCH_IMAP_USER` | Default mail username / sender |
 | `PERCH_IMAP_PASSWORD` | Default mail password |
 | `PERCH_S3_SECRET_KEY` | Default S3 secret env var used by the sample config |
-| `PERCH_MXRAVEN_KEY_SECRET` | mxRaven MTA listener secret |
-| `PERCH_MXRAVEN_SUBMISSION_KEY_SECRET` | mxRaven submission listener secret |
-| `MXRAVEN_API_TOKEN` | Legacy control-plane token for `perch setup` |
-| `MXRAVEN_ISSUER`, `MXRAVEN_DASHBOARD_URL`, `MXRAVEN_CLIENT_ID` | Setup overrides |
+| `PERCH_CORBIE_MTA_SECRET` | Corbie MTA listener secret |
+| `PERCH_CORBIE_SUBMISSION_SECRET` | Corbie submission listener secret |
+| `CORBIE_API_TOKEN` | Workspace API token for non-interactive `perch setup` |
+| `CORBIE_ISSUER`, `CORBIE_DASHBOARD_URL`, `CORBIE_CLIENT_ID` | Setup overrides |
 
 ## Credentials, shared by `perch mail`
 
@@ -185,7 +185,7 @@ Behavior:
 ## `perch mail caps`
 
 ```sh
-perch mail caps --smtp-server smtp.mxraven.email:587
+perch mail caps --smtp-server smtp.corbie.mx:587
 ```
 
 Performs EHLO and prints advertised extensions. No message and no credentials
@@ -236,7 +236,7 @@ perch outbound list --account agent@example.com
 ```
 
 - `doctor` checks SQLite integrity, FTS5, accounts/dead letters, outbound
-  counts, limits, TLS expiry, DNS (MX/DMARC/DKIM CNAMEs), S3, mxRaven
+  counts, limits, TLS expiry, DNS (MX/DMARC/DKIM CNAMEs), S3, Corbie
   listeners, and submission. It exits non-zero on the first hard failure.
   Warnings are printed but do not fail the command. It can take ~20 seconds
   because of network checks.
@@ -262,10 +262,10 @@ perch serve --config /etc/perch/perch.yaml
 ```
 
 - `init` creates a local config and SQLite database without contacting
-  mxRaven. `--self-signed` adds a local certificate and TLS listeners.
-- `setup` requires mxRaven approval (browser device code, `--token`, or
-  `MXRAVEN_API_TOKEN`) and writes the config. It is interactive unless a token
-  is supplied.
+  Corbie. `--self-signed` adds a local certificate and TLS listeners.
+- `setup` requires Corbie approval (browser device code, `--token`, or
+  `CORBIE_API_TOKEN`) and writes the config, including listener credentials and
+  the MTA routing script. It is interactive unless a token is supplied.
 - `serve` runs in the foreground. SIGTERM/SIGINT drain connections; SIGHUP
   reloads manual TLS files when configured, and **terminates the process** when
   manual TLS files are not configured. Account/alias changes do not need a

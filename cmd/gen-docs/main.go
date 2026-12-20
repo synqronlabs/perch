@@ -26,12 +26,12 @@ var environment = []string{
 	"PERCH_IMAP_USER        default account username for perch mail",
 	"PERCH_IMAP_PASSWORD    account password for perch mail",
 	"PERCH_S3_SECRET_KEY    S3 secret when storage.s3.secret_key_env selects it",
-	"PERCH_MXRAVEN_KEY_SECRET              mxRaven MTA listener secret",
-	"PERCH_MXRAVEN_SUBMISSION_KEY_SECRET   mxRaven submission listener secret",
-	"MXRAVEN_API_TOKEN      legacy control-plane token used by perch setup",
-	"MXRAVEN_ISSUER         mxRaven identity issuer URL",
-	"MXRAVEN_DASHBOARD_URL  mxRaven dashboard URL used for connected-app approval",
-	"MXRAVEN_CLIENT_ID      registered perch connected-app client ID",
+	"PERCH_CORBIE_MTA_SECRET        Corbie MTA listener secret",
+	"PERCH_CORBIE_SUBMISSION_SECRET Corbie submission listener secret",
+	"CORBIE_API_TOKEN       workspace API token used by perch setup",
+	"CORBIE_ISSUER          Corbie identity issuer URL",
+	"CORBIE_DASHBOARD_URL   Corbie dashboard URL used for connected-app approval",
+	"CORBIE_CLIENT_ID       registered perch connected-app client ID",
 }
 
 type docNode struct {

@@ -97,7 +97,7 @@ func (s *Store) BlobByRef(ctx context.Context, ref string) (Blob, error) {
 
 // MessagesByUIDs returns messages for the given UIDs, ordered by UID.
 
-// SetS3Key binds a message to its mxRaven S3 object. taskID may be either the
+// SetS3Key binds a message to its Corbie S3 object. taskID may be either the
 // accepted task ID or the S3 attempt's correlation ID.
 func (s *Store) SetS3Key(ctx context.Context, taskID, objectKey string) (Message, error) {
 	if strings.TrimSpace(taskID) == "" || strings.TrimSpace(objectKey) == "" {

@@ -10,7 +10,7 @@ import (
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapserver"
-	mxfeedback "github.com/synqronlabs/mxraven-go/mail/feedback"
+	corbiefeedback "github.com/synqronlabs/corbie-go/v2/mail/feedback"
 	"github.com/synqronlabs/perch/internal/mailmsg"
 	"github.com/synqronlabs/perch/internal/mailparse"
 	"github.com/synqronlabs/perch/internal/store"
@@ -379,7 +379,7 @@ func (s *session) removeUID(uid uint32) {
 	delete(s.sel.keywords, uid)
 }
 
-func feedbackDisposition(flags []imap.Flag) mxfeedback.Disposition {
+func feedbackDisposition(flags []imap.Flag) corbiefeedback.Disposition {
 	var spam, ham bool
 	for _, flag := range flags {
 		switch strings.ToLower(string(flag)) {
@@ -391,9 +391,9 @@ func feedbackDisposition(flags []imap.Flag) mxfeedback.Disposition {
 	}
 	switch {
 	case spam && !ham:
-		return mxfeedback.DispositionSpam
+		return corbiefeedback.DispositionSpam
 	case ham && !spam:
-		return mxfeedback.DispositionHam
+		return corbiefeedback.DispositionHam
 	default:
 		return ""
 	}
@@ -402,15 +402,15 @@ func feedbackDisposition(flags []imap.Flag) mxfeedback.Disposition {
 // moveDisposition returns the training signal implied by moving messages
 // between two mailboxes. Moving into Junk is spam; moving out of Junk (except
 // to Trash, which is deletion, not a correction) is ham.
-func moveDisposition(source, dest store.Mailbox) mxfeedback.Disposition {
+func moveDisposition(source, dest store.Mailbox) corbiefeedback.Disposition {
 	sourceJunk := strings.EqualFold(source.SpecialUse, `\Junk`)
 	destJunk := strings.EqualFold(dest.SpecialUse, `\Junk`)
 	destTrash := strings.EqualFold(dest.SpecialUse, `\Trash`)
 	switch {
 	case destJunk && !sourceJunk:
-		return mxfeedback.DispositionSpam
+		return corbiefeedback.DispositionSpam
 	case sourceJunk && !destJunk && !destTrash:
-		return mxfeedback.DispositionHam
+		return corbiefeedback.DispositionHam
 	default:
 		return ""
 	}

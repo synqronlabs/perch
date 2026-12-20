@@ -26,12 +26,11 @@ The generated output is written to `website/public` and is ignored by git.
 
 ## Design system
 
-The site uses the same visual language as mxRaven's website and dashboard:
+The site uses the same visual language as Corbie's website and dashboard:
 
 - `assets/styles/brand.css` owns the palette, typography, controls, and site
-  chrome. Its tokens mirror
-  `mxraven/apps/dashboard-v2/src/routes/layout.css` and
-  `mxraven/apps/site/src/styles/global.css`; keep the three in step.
+  chrome. Its tokens mirror Corbie's dashboard and site styles in the
+  `corbie-cloud` repository; keep them in step.
 - `assets/styles/docs.css` styles the Hugo Book docs shell.
 - `assets/styles/landing.css` styles the home page.
 - `assets/styles/index.yaml` declares the Book CSS order and appends the perch
@@ -98,6 +97,6 @@ Before the first deployment, enable GitHub Pages in the repository:
 1. **Settings → Pages**
 2. **Build and deployment → Source**: **GitHub Actions**
 
-The site is configured for `https://perch.mxraven.com/`. The custom domain is
+The site is configured for `https://perch.corbie.sh/`. The custom domain is
 declared in `website/static/CNAME`, which Hugo copies into the published site
 for GitHub Pages.

@@ -12,9 +12,9 @@ type commandDoc struct {
 
 var commandDocs = map[string]commandDoc{
 	"perch": {
-		Summary: "a small IMAP mailbox service backed by mxRaven",
+		Summary: "a small IMAP mailbox service backed by Corbie",
 		Paragraphs: []string{
-			"perch runs a local IMAP server and authenticated submission endpoint, backed by mxRaven for inbound MX, outbound delivery, SPF/DKIM/DMARC, IP reputation, and spam filtering.",
+			"perch runs a local IMAP server and authenticated submission endpoint, backed by Corbie for inbound MX, outbound delivery, SPF/DKIM/DMARC, IP reputation, and spam filtering.",
 			"Messages are stored in SQLite or offloaded to S3. The same binary provides administrative commands and a scriptable mail client for IMAP and SMTP.",
 		},
 		Examples: []string{
@@ -32,7 +32,7 @@ var commandDocs = map[string]commandDoc{
 	"perch init": {
 		Summary: "create a local configuration and optional first account",
 		Paragraphs: []string{
-			"init writes a self-contained perch.yaml and initializes the SQLite database without contacting mxRaven. It is intended for local testing or for deployments where mxRaven is provisioned separately.",
+			"init writes a self-contained perch.yaml and initializes the SQLite database without contacting Corbie. It is intended for local testing or for deployments where Corbie is provisioned separately.",
 			"If --email is set, init also creates the first account and its default mailbox set. Use --self-signed to generate a local TLS certificate for LAN clients.",
 		},
 		Examples: []string{
@@ -45,10 +45,10 @@ var commandDocs = map[string]commandDoc{
 		},
 	},
 	"perch setup": {
-		Summary: "create the mxRaven domain, listeners, keys, and routes",
+		Summary: "create the Corbie domain, listeners, credentials, and routing script",
 		Paragraphs: []string{
-			"setup asks mxRaven for a device code, prints the dashboard approval address, and waits for a workspace owner to approve the perch connected application. After approval it provisions a workspace domain, MTA listener, optional submission listener, API keys, inbound route, sending-domain policy, and optional S3_STORE rule, then writes perch.yaml.",
-			"The access token is held in memory for the setup run only and is never written to the config. Pass --token or set MXRAVEN_API_TOKEN to use a workspace-scoped API token instead of interactive approval. Listener and S3 secrets are written inline unless you replace them with *_env references.",
+			"setup asks Corbie for a device code, prints the dashboard approval address, and waits for a workspace owner to approve the perch connected application. After approval it provisions a workspace domain, MTA listener and routing script, optional submission listener, listener credentials, inbound route, sending-domain policy, and optional S3 archive integration, then writes perch.yaml.",
+			"The access token is held in memory for the setup run only and is never written to the config. Pass --token or set CORBIE_API_TOKEN to use a workspace-scoped API token instead of interactive approval. Listener and S3 secrets are written inline unless you replace them with *_env references.",
 		},
 		Examples: []string{
 			"perch setup --config /etc/perch/perch.yaml --data-dir /var/lib/perch \\\n  --workspace my-workspace --domain example.com --hostname mail.example.com",
@@ -57,23 +57,23 @@ var commandDocs = map[string]commandDoc{
 			"perch setup ... --public --acme-email admin@example.com --acme-domain mail.example.com",
 		},
 		Notes: []string{
-			"Approval requires the workspace owner role. The workspace you approve must match --workspace.",
+			"Approval requires a workspace owner or admin role. The workspace you approve must match --workspace.",
 			"Publish the DNS records printed by the wizard, or pass --wait to wait for verification.",
 			"Use --no-browser when the command runs over SSH or as a service user.",
 			"Use --no-submission for inbound-only deployments.",
-			"Rate-limit and policy flags map directly to mxRaven listener settings.",
+			"Rate-limit and policy flags map directly to Corbie listener settings and the generated routing script.",
 		},
 		Environment: []string{
-			"MXRAVEN_API_TOKEN     legacy control-plane token for non-interactive setup",
-			"MXRAVEN_ISSUER        mxRaven identity issuer URL",
-			"MXRAVEN_DASHBOARD_URL mxRaven dashboard URL used for approval",
-			"MXRAVEN_CLIENT_ID     registered perch connected-app client ID",
+			"CORBIE_API_TOKEN      workspace API token for non-interactive setup",
+			"CORBIE_ISSUER         Corbie identity issuer URL",
+			"CORBIE_DASHBOARD_URL  Corbie dashboard URL used for approval",
+			"CORBIE_CLIENT_ID      registered perch connected-app client ID",
 		},
 	},
 	"perch serve": {
 		Summary: "run IMAP, submission, and the notification consumer",
 		Paragraphs: []string{
-			"serve runs in the foreground and starts the configured IMAP, IMAPS, submission, and SMTPS listeners plus the mxRaven WebSocket consumer and S3 reconciler.",
+			"serve runs in the foreground and starts the configured IMAP, IMAPS, submission, and SMTPS listeners plus the Corbie notification consumer and S3 reconciler.",
 			"It logs to stderr, drains connections on SIGTERM/SIGINT for up to five seconds, and reloads certificate files on SIGHUP when tls.cert_file and tls.key_file are set. It does not fork, write a PID file, or support socket activation.",
 		},
 		Examples: []string{
@@ -346,7 +346,7 @@ var commandDocs = map[string]commandDoc{
 		},
 		Examples: []string{
 			"perch mail caps",
-			"perch mail caps --smtp-server smtp.mxraven.email:587",
+			"perch mail caps --smtp-server smtp.corbie.mx:587",
 		},
 		Notes: []string{
 			"The local perch relay advertises PIPELINING, 8BITMIME, ENHANCEDSTATUSCODES, SIZE, SMTPUTF8, STARTTLS, and AUTH on loopback or TLS.",
@@ -354,9 +354,9 @@ var commandDocs = map[string]commandDoc{
 		},
 	},
 	"perch doctor": {
-		Summary: "check the database, TLS, S3, and mxRaven connectivity",
+		Summary: "check the database, TLS, S3, and Corbie connectivity",
 		Paragraphs: []string{
-			"Run integrity and connectivity checks for SQLite/FTS5, TLS certificate files, DNS, S3, and configured mxRaven listeners. The command exits non-zero when a check fails.",
+			"Run integrity and connectivity checks for SQLite/FTS5, TLS certificate files, DNS, S3, and configured Corbie listeners. The command exits non-zero when a check fails.",
 		},
 		Examples: []string{
 			"perch doctor --config /etc/perch/perch.yaml",
@@ -380,7 +380,7 @@ var commandDocs = map[string]commandDoc{
 	"perch reconcile": {
 		Summary: "force one S3 bucket reconciliation pass",
 		Paragraphs: []string{
-			"Scan the configured S3 bucket and bind objects written by mxRaven to local message metadata. Requires storage.mode=s3.",
+			"Scan the configured S3 bucket and bind objects written by Corbie to local message metadata. Requires storage.mode=s3.",
 		},
 		Examples: []string{
 			"perch reconcile --config /etc/perch/perch.yaml",
@@ -406,7 +406,7 @@ var commandDocs = map[string]commandDoc{
 	"perch outbound": {
 		Summary: "list submitted messages and delivery status",
 		Paragraphs: []string{
-			"Inspect the outbound table populated by the submission relay. It shows acceptance and later delivery attempts reported by mxRaven.",
+			"Inspect the outbound table populated by the submission relay. It shows acceptance and later delivery attempts reported by Corbie.",
 		},
 		Examples: []string{
 			"perch outbound list --account you@example.com",

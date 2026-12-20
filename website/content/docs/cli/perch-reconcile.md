@@ -14,7 +14,7 @@ perch reconcile [OPTIONS]
 
 ## Description
 
-Scan the configured S3 bucket and bind objects written by mxRaven to local message metadata. Requires storage.mode=s3.
+Scan the configured S3 bucket and bind objects written by Corbie to local message metadata. Requires storage.mode=s3.
 
 ## Notes
 

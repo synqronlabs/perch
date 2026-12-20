@@ -1,4 +1,4 @@
-package mxauth
+package corbieauth
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -18,10 +19,10 @@ func discoveryServer(t *testing.T, handleToken http.HandlerFunc) *httptest.Serve
 		case "/.well-known/openid-configuration":
 			writeJSON(t, w, map[string]any{
 				"issuer":                        server.URL,
-				"device_authorization_endpoint": server.URL + "/oauth/v2/device_authorization",
-				"token_endpoint":                server.URL + "/oauth/v2/token",
+				"device_authorization_endpoint": server.URL + "/oauth/device_authorization",
+				"token_endpoint":                server.URL + "/oauth/token",
 			})
-		case "/oauth/v2/device_authorization":
+		case "/oauth/device_authorization":
 			writeJSON(t, w, map[string]any{
 				"device_code":               "device-1",
 				"user_code":                 "ABCD-1234",
@@ -30,7 +31,7 @@ func discoveryServer(t *testing.T, handleToken http.HandlerFunc) *httptest.Serve
 				"expires_in":                600,
 				"interval":                  1,
 			})
-		case "/oauth/v2/token":
+		case "/oauth/token":
 			handleToken(w, r)
 		default:
 			http.NotFound(w, r)
@@ -162,5 +163,23 @@ func TestValidateRequiresClientID(t *testing.T) {
 func TestDefaultClientIDConfigured(t *testing.T) {
 	if DefaultClientID == "" {
 		t.Fatal("production connected-app client ID is not configured")
+	}
+}
+
+func TestDefaultsPointAtCorbie(t *testing.T) {
+	if DefaultIssuer != "https://api.corbie.sh" {
+		t.Fatalf("issuer = %q", DefaultIssuer)
+	}
+	if DefaultDashboardURL != "https://app.corbie.sh" {
+		t.Fatalf("dashboard URL = %q", DefaultDashboardURL)
+	}
+	for _, scope := range []string{
+		"tenant.read", "tenant.write", "domains.read", "domains.write", "listeners.read", "listeners.write",
+		"rules.read", "rules.write", "rules.publish", "listener_credentials.write",
+		"storage_integrations.write", "credentials.write", "offline_access",
+	} {
+		if !strings.Contains(" "+DefaultScopes+" ", " "+scope+" ") {
+			t.Fatalf("default scopes do not include %q: %q", scope, DefaultScopes)
+		}
 	}
 }

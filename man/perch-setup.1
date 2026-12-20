@@ -1,16 +1,16 @@
 .TH "PERCH-SETUP" "1" "" "perch" "perch manual"
 .SH NAME
-perch\-setup \- create the mxRaven domain, listeners, keys, and routes
+perch\-setup \- create the Corbie domain, listeners, credentials, and routing script
 .SH SYNOPSIS
 .B perch setup [OPTIONS]
 .SH DESCRIPTION
 .PP
-setup asks mxRaven for a device code, prints the dashboard approval address, and waits for a workspace owner to approve the perch connected application. After approval it provisions a workspace domain, MTA listener, optional submission listener, API keys, inbound route, sending\-domain policy, and optional S3_STORE rule, then writes perch.yaml.
+setup asks Corbie for a device code, prints the dashboard approval address, and waits for a workspace owner to approve the perch connected application. After approval it provisions a workspace domain, MTA listener and routing script, optional submission listener, listener credentials, inbound route, sending\-domain policy, and optional S3 archive integration, then writes perch.yaml.
 .PP
-The access token is held in memory for the setup run only and is never written to the config. Pass \-\-token or set MXRAVEN_API_TOKEN to use a workspace\-scoped API token instead of interactive approval. Listener and S3 secrets are written inline unless you replace them with *_env references.
+The access token is held in memory for the setup run only and is never written to the config. Pass \-\-token or set CORBIE_API_TOKEN to use a workspace\-scoped API token instead of interactive approval. Listener and S3 secrets are written inline unless you replace them with *_env references.
 .SH NOTES
 .IP \(bu 2
-Approval requires the workspace owner role. The workspace you approve must match \-\-workspace.
+Approval requires a workspace owner or admin role. The workspace you approve must match \-\-workspace.
 .IP \(bu 2
 Publish the DNS records printed by the wizard, or pass \-\-wait to wait for verification.
 .IP \(bu 2
@@ -18,7 +18,7 @@ Use \-\-no\-browser when the command runs over SSH or as a service user.
 .IP \(bu 2
 Use \-\-no\-submission for inbound\-only deployments.
 .IP \(bu 2
-Rate\-limit and policy flags map directly to mxRaven listener settings.
+Rate\-limit and policy flags map directly to Corbie listener settings and the generated routing script.
 .SH OPTIONS
 .TP
 .B \-\-config <value>
@@ -31,16 +31,16 @@ data directory
 server hostname
 .TP
 .B \-\-token <value>
-control\-plane bearer token for non\-interactive use (otherwise approve perch in the browser)
+workspace API token (cbt_...) for non\-interactive use (otherwise approve perch in the browser)
 .TP
 .B \-\-issuer <value>
-mxRaven identity issuer URL (default: "https://id.mxraven.com")
+Corbie identity issuer URL (default: "https://api.corbie.sh")
 .TP
 .B \-\-dashboard\-url <value>
-mxRaven dashboard URL used for connected\-app approval (default: "https://app.mxraven.com")
+Corbie dashboard URL used for connected\-app approval (default: "https://app.corbie.sh")
 .TP
 .B \-\-client\-id <value>
-connected\-app client ID (defaults to the registered perch client) (default: "398301308521611673")
+connected\-app client ID (defaults to the registered perch client) (default: "perch")
 .TP
 .B \-\-no\-browser
 print the approval URL without opening a browser
@@ -49,7 +49,7 @@ print the approval URL without opening a browser
 control\-plane base URL
 .TP
 .B \-\-workspace <value>
-mxRaven workspace slug
+Corbie workspace slug
 .TP
 .B \-\-domain <value>
 mail domain
@@ -91,13 +91,13 @@ MTA rate\-limit burst (default: 0)
 MTA max concurrency (default: 0)
 .TP
 .B \-\-dry\-run
-print planned operations without calling mxRaven
+print planned operations without calling Corbie
 .TP
 .B \-\-force
 overwrite an existing configuration
 .TP
 .B \-\-wait
-wait for mxRaven DNS verification after setup
+wait for Corbie DNS verification after setup
 .TP
 .B \-\-wait\-timeout <value>
 DNS verification timeout (default: 10m0s)
@@ -163,16 +163,16 @@ perch setup ... \-\-public \-\-acme\-email admin@example.com \-\-acme\-domain ma
 .fi
 .SH ENVIRONMENT
 .TP
-.B MXRAVEN_API_TOKEN
-legacy control\-plane token for non\-interactive setup
+.B CORBIE_API_TOKEN
+workspace API token for non\-interactive setup
 .TP
-.B MXRAVEN_ISSUER
-mxRaven identity issuer URL
+.B CORBIE_ISSUER
+Corbie identity issuer URL
 .TP
-.B MXRAVEN_DASHBOARD_URL
-mxRaven dashboard URL used for approval
+.B CORBIE_DASHBOARD_URL
+Corbie dashboard URL used for approval
 .TP
-.B MXRAVEN_CLIENT_ID
+.B CORBIE_CLIENT_ID
 registered perch connected\-app client ID
 .SH SEE ALSO
 .PP

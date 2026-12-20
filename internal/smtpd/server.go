@@ -1,4 +1,4 @@
-// Package smtpd exposes authenticated submission and relays it to mxRaven
+// Package smtpd exposes authenticated submission and relays it to Corbie
 // with Raven's streaming SMTP client.
 package smtpd
 

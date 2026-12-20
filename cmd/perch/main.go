@@ -1,4 +1,4 @@
-// Command perch runs a small IMAP mailbox service backed by mxRaven.
+// Command perch runs a small IMAP mailbox service backed by Corbie.
 package main
 
 import (

@@ -1,5 +1,5 @@
 /*
- * Documentation surface. The frame is the same as mxRaven's docs: a page tree
+ * Documentation surface. The frame is the same as Corbie's docs: a page tree
  * on the left, a plain reading column, and an "On this page" rail. Structural
  * behaviour still comes from Hugo Book; this file owns the presentation.
  */

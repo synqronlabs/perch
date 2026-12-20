@@ -1,9 +1,8 @@
 /*
  * perch brand layer.
  *
- * Tokens mirror mxRaven's customer dashboard palette and type system:
- * mxraven/apps/dashboard-v2/src/routes/layout.css, mirrored by
- * mxraven/apps/site/src/styles/global.css. Change all three together.
+ * Tokens mirror Corbie's customer dashboard palette and type system from the
+ * corbie-cloud repository. Change all three together.
  */
 
 @font-face {

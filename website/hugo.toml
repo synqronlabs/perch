@@ -1,4 +1,4 @@
-baseURL = 'https://perch.mxraven.com/'
+baseURL = 'https://perch.corbie.sh/'
 title = 'perch'
 theme = 'github.com/alex-shpak/hugo-book'
 enableGitInfo = true

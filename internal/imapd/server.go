@@ -13,7 +13,7 @@ import (
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapserver"
-	mxfeedback "github.com/synqronlabs/mxraven-go/mail/feedback"
+	corbiefeedback "github.com/synqronlabs/corbie-go/v2/mail/feedback"
 	"github.com/synqronlabs/perch/internal/authlimit"
 	"github.com/synqronlabs/perch/internal/blob"
 	"github.com/synqronlabs/perch/internal/blobcache"
@@ -31,7 +31,7 @@ type Server struct {
 	log         *slog.Logger
 	login       *authlimit.Limiter
 	cache       *blobcache.Cache
-	feedback    *mxfeedback.Client
+	feedback    *corbiefeedback.Client
 	feedbackSem chan struct{}
 }
 
@@ -45,10 +45,10 @@ func New(cfg config.Config, st *store.Store, h *hub.Hub, s3 *blob.S3, log *slog.
 		login: authlimit.New(10, 5*time.Minute), cache: blobcache.New(cfg.Limits.BlobCacheBytes),
 		feedbackSem: make(chan struct{}, 2),
 	}
-	if submission, ok := cfg.Listener("submission"); ok && cfg.MXRaVen.FeedbackURL != "" {
-		if client, err := mxfeedback.New(
-			mxfeedback.WithBaseURL(cfg.MXRaVen.FeedbackURL),
-			mxfeedback.WithCredentials(submission.KeyPrefix, submission.Secret()),
+	if submission, ok := cfg.Listener("submission"); ok && cfg.Corbie.FeedbackURL != "" {
+		if client, err := corbiefeedback.New(
+			corbiefeedback.WithBaseURL(cfg.Corbie.FeedbackURL),
+			corbiefeedback.WithCredentials(submission.Username, submission.Secret()),
 		); err == nil {
 			server.feedback = client
 		} else {
@@ -132,7 +132,7 @@ func (l imapLogger) Printf(format string, args ...any) {
 	l.log.Warn(strings.TrimSpace(fmt.Sprintf(format, args...)))
 }
 
-func (s *Server) trainFeedback(ctx context.Context, disposition mxfeedback.Disposition, message store.Message) {
+func (s *Server) trainFeedback(ctx context.Context, disposition corbiefeedback.Disposition, message store.Message) {
 	if s.feedback == nil {
 		return
 	}
@@ -151,11 +151,11 @@ func (s *Server) trainFeedback(ctx context.Context, disposition mxfeedback.Dispo
 			s.log.Warn("feedback raw message unavailable", "message", message.ID, "error", err)
 			return
 		}
-		var result *mxfeedback.LearningResult
+		var result *corbiefeedback.LearningResult
 		switch disposition {
-		case mxfeedback.DispositionSpam:
+		case corbiefeedback.DispositionSpam:
 			result, err = s.feedback.LearnSpam(ctx, bytes.NewReader(raw))
-		case mxfeedback.DispositionHam:
+		case corbiefeedback.DispositionHam:
 			result, err = s.feedback.LearnHam(ctx, bytes.NewReader(raw))
 		}
 		if err != nil {
@@ -166,9 +166,9 @@ func (s *Server) trainFeedback(ctx context.Context, disposition mxfeedback.Dispo
 	}()
 }
 
-// trainMovedFeedback trains mxRaven for messages that were moved between the
+// trainMovedFeedback trains Corbie for messages that were moved between the
 // Junk mailbox and another mailbox.
-func (s *Server) trainMovedFeedback(ctx context.Context, disposition mxfeedback.Disposition, mailboxID int64, uids []uint32) {
+func (s *Server) trainMovedFeedback(ctx context.Context, disposition corbiefeedback.Disposition, mailboxID int64, uids []uint32) {
 	if s.feedback == nil || len(uids) == 0 {
 		return
 	}

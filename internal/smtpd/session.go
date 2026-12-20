@@ -213,21 +213,21 @@ func (s *session) ensureUpstream() error {
 	if !ok {
 		return temporaryError("submission listener is not configured")
 	}
-	dialer := client.NewDialer(s.srv.cfg.MXRaVen.SubmissionHost, s.srv.cfg.MXRaVen.SubmissionPort)
+	dialer := client.NewDialer(s.srv.cfg.Corbie.SubmissionHost, s.srv.cfg.Corbie.SubmissionPort)
 	dialer.StartTLS = true
 	dialer.RequireTLS = true
 	dialer.LocalName = s.srv.cfg.Hostname
 	dialer.ConnectTimeout = 30 * time.Second
 	dialer.ReadTimeout = 5 * time.Minute
 	dialer.WriteTimeout = 5 * time.Minute
-	dialer.Auth = &client.ClientAuth{Username: listener.KeyPrefix, Password: listener.Secret()}
+	dialer.Auth = &client.ClientAuth{Username: listener.Username, Password: listener.Secret()}
 	ctx := context.Background()
 	if s.conn != nil {
 		ctx = s.conn.Context()
 	}
 	upstream, err := dialer.DialContext(ctx)
 	if err != nil {
-		return temporaryError(fmt.Sprintf("cannot connect to mxRaven submission: %v", err))
+		return temporaryError(fmt.Sprintf("cannot connect to Corbie submission: %v", err))
 	}
 	s.upstream = upstream
 	return nil
@@ -329,10 +329,14 @@ func responseError(resp *client.ClientResponse) *server.SMTPError {
 	if code < 400 || code > 599 {
 		code = 451
 	}
+	message := strings.TrimSpace(resp.Message)
+	if resp.EnhancedCode != "" {
+		message = strings.TrimPrefix(message, resp.EnhancedCode+" ")
+	}
 	return &server.SMTPError{
 		Code:         code,
 		EnhancedCode: parseEnhancedCode(resp.EnhancedCode),
-		Message:      resp.Message,
+		Message:      message,
 	}
 }
 

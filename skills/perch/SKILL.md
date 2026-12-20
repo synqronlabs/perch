@@ -52,7 +52,8 @@ Prefer, in this order:
 Avoid `--password`: it is visible in process listings. Use only one password
 source. The username comes from `--username` or `PERCH_IMAP_USER`.
 
-The account password is **not** the mxRaven API token. Never echo a secret,
+The account password is **not** the Corbie workspace API token or a listener
+credential. Never echo a secret,
 write one into a generated script or commit, or include one in a diagnostic
 report.
 
@@ -190,7 +191,7 @@ perch outbound list --limit 20
 perch outbound list --account agent@example.com
 ```
 
-Statuses come from mxRaven: `accepted`, `delivered`, `deferred`, `failed`,
+Statuses come from Corbie: `accepted`, `delivered`, `deferred`, `failed`,
 `expired`, or `suppressed`. The table shows the latest attempt. If a send times
 out, **do not blindly resend**—the upstream may have accepted it. Check
 `outbound list` and the Sent mailbox first.
@@ -210,7 +211,7 @@ Manual ladder:
 1. **Version and config** — `perch version`; confirm the path and that the
    file is readable by the account running `perch serve`.
 2. **Doctor** — `perch doctor --config "$cfg"`. It checks SQLite/FTS5, TLS,
-   DNS, S3, mxRaven listeners, and submission. It prints progress and exits
+   DNS, S3, Corbie listeners, and submission. It prints progress and exits
    non-zero on the first hard failure; warnings alone do not fail. Run it as
    the same user that runs `perch serve`.
 3. **Accounts and mailboxes** — `perch account list` (look for `DISABLED`),
@@ -229,7 +230,7 @@ Manual ladder:
 7. **S3 path** — only in S3 mode: `perch reconcile`, then
    `perch gc --dry-run`. Check that the key template starts with the prefix and
    includes `{{.task.id}}`.
-8. **Inbound path** — dead letters mean mxRaven delivered a message but no
+8. **Inbound path** — dead letters mean Corbie delivered a message but no
    local account or alias matched. Add the missing account/alias; do not
    delete the dead letter until the cause is clear.
 
@@ -256,8 +257,8 @@ Common failure map:
 | `refusing to write multiple messages to stdout` | several matches with `eml` | use `--format mbox` or `--dest` |
 | `already exists (use --overwrite)` | destination file exists | pick a new path or `--overwrite` |
 | `submission listener is not configured` | inbound-only deployment or missing config | `--smtp-server`, or run setup with submission |
-| `cannot connect to mxRaven submission` | upstream network or listener key problem | `perch doctor`; check listener secrets |
-| `upstream submission failed`, SMTP 5xx | mxRaven rejected the message | inspect `outbound list` and serve logs |
+| `cannot connect to Corbie submission` | upstream network or listener credential problem | `perch doctor`; check listener secrets |
+| `upstream submission failed`, SMTP 5xx | Corbie rejected the message | inspect `outbound list` and serve logs |
 | `sender not authorized` / `553` | From is not an account, alias, or plus-address | `perch alias list --account <email>` |
 | `message exceeds append limit` | attachment/message above `limits.max_message_bytes` | reduce or raise the limit deliberately |
 | `no matching account` in logs | recipient is not provisioned | add account/alias; dead letters remain until `gc` |

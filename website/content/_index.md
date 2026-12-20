@@ -1,7 +1,7 @@
 ---
 layout: landing
 title: perch
-description: A single-binary IMAP and SMTP server with a POSIX CLI, by mxRaven.
+description: A single-binary IMAP and SMTP server with a POSIX CLI, by Corbie.
 ---
 
 <section class="hero">
@@ -13,16 +13,15 @@ description: A single-binary IMAP and SMTP server with a POSIX CLI, by mxRaven.
             <button
               class="hero-tip__trigger"
               type="button"
-              aria-label="About open source and mxRaven"
+              aria-label="About open source and Corbie"
               aria-describedby="hero-open-source-note"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5"></path><path d="M12 8h.01"></path></svg>
             </button>
             <span class="hero-tip__bubble" id="hero-open-source-note" role="tooltip">
-              perch is open source under MIT-0, but it requires an
-              <a href="https://mxraven.com">mxRaven</a> workspace to handle the
-              public edge. mxRaven's free plan includes one workspace with 1,000
-              inbound and 1,000 outbound emails a month, with no card required.
+              perch is open source under MIT-0. The public edge is handled by
+              <a href="https://corbie.sh">Corbie</a>, which is open source under
+              AGPL-3.0. Use a hosted workspace at corbie.sh or self-host Corbie.
             </span>
           </span>
         </span>
@@ -36,7 +35,7 @@ description: A single-binary IMAP and SMTP server with a POSIX CLI, by mxRaven.
     </h1>
     <div class="hero-actions">
       <a class="button button--primary" href="{{< relref "/docs/getting-started/installation" >}}">Get started</a>
-      <a class="button button--secondary" href="https://tryperch.mxraven.com/">Live demo</a>
+      <a class="button button--secondary" href="https://tryperch.corbie.sh/">Live demo</a>
     </div>
     <button class="install" type="button" aria-label="Copy install command">
       <span class="prompt" aria-hidden="true">$</span>
@@ -53,7 +52,7 @@ description: A single-binary IMAP and SMTP server with a POSIX CLI, by mxRaven.
       <h2>Mail infrastructure without the infrastructure.</h2>
       <p>
         perch is a mailbox server, a mail client, and a small automation surface
-        in one binary. <a href="https://mxraven.com">mxRaven</a> handles the public edge: MX, SPF/DKIM/DMARC, IP
+        in one binary. <a href="https://corbie.sh">Corbie</a> handles the public edge: MX, SPF/DKIM/DMARC, IP
         reputation, and spam filtering.
       </p>
     </div>
@@ -98,7 +97,7 @@ description: A single-binary IMAP and SMTP server with a POSIX CLI, by mxRaven.
           <svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8.4 7 10 4-1.6 7-5.5 7-10V6l-7-3Z"></path><path d="m9 12 2 2 4-4"></path></svg>
         </span>
         <h3>Private by default</h3>
-        <p>Self-hosted mail with zero inbound SMTP ports. <a href="https://mxraven.com">mxRaven</a> does not retain your messages.</p>
+        <p>Self-hosted mail with zero inbound SMTP ports. <a href="https://corbie.sh">Corbie</a> does not retain your messages.</p>
       </article>
     </div>
   </div>

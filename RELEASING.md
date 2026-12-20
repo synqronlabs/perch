@@ -103,7 +103,7 @@ The `Release` workflow runs on any `v*` tag push:
 3. **Attest provenance** — publishes a GitHub build provenance attestation for
    every artifact listed in `checksums.txt`.
 
-Both workflows use the latest patched Go 1.26.x toolchain (`go-version: "1.26"`
+Both workflows use the latest patched Go 1.27.x toolchain (`go-version: "1.27"`
 with `check-latest: true`) rather than the minimum in `go.mod`, so official
 binaries include standard-library security fixes.
 
@@ -118,7 +118,7 @@ CLI command tree changes on `main`.
 
 Enable it once in **Settings → Pages → Build and deployment → Source: GitHub
 Actions**. The default site URL is
-`https://perch.mxraven.com/`; the custom domain is declared in
+`https://perch.corbie.sh/`; the custom domain is declared in
 `website/static/CNAME`.
 
 The `Docs` CI job runs `make docs-check`, which regenerates `man/*.1` and

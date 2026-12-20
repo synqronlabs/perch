@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/synqronlabs/mxraven-go/mail/notify"
+	"github.com/synqronlabs/corbie-go/v2/mail/notify"
 	"github.com/synqronlabs/perch/internal/blob"
 	"github.com/synqronlabs/perch/internal/config"
 	"github.com/synqronlabs/perch/internal/store"
@@ -22,7 +22,7 @@ import (
 func doctorCommand() *cli.Command {
 	return &cli.Command{
 		Name:   "doctor",
-		Usage:  "check the database, TLS, S3, and mxRaven connectivity",
+		Usage:  "check the database, TLS, S3, and Corbie connectivity",
 		Flags:  []cli.Flag{configFlag(defaultConfigPath())},
 		Action: runDoctor,
 	}
@@ -125,16 +125,16 @@ func runDoctor(ctx context.Context, cmd *cli.Command) error {
 		if txt, err := net.LookupTXT("_dmarc." + domain); err != nil || len(txt) == 0 {
 			fmt.Printf("warning: no DMARC TXT record found for %s\n", domain)
 		}
-		for _, name := range []string{"mxr1._domainkey." + domain, "mxr2._domainkey." + domain, "bounces." + domain} {
+		for _, name := range []string{"s1._domainkey." + domain, "s2._domainkey." + domain, "bounces." + domain} {
 			if _, err := net.LookupCNAME(name); err != nil {
 				fmt.Printf("warning: no CNAME found for %s\n", name)
 			}
 		}
 	}
-	for _, listener := range cfg.MXRaVen.Listeners {
+	for _, listener := range cfg.Corbie.Listeners {
 		notifyOpts := []notify.Option{
-			notify.WithURL(cfg.MXRaVen.NotificationURL),
-			notify.WithCredentials(listener.KeyPrefix, listener.Secret()),
+			notify.WithURL(cfg.Corbie.NotificationURL),
+			notify.WithCredentials(listener.Username, listener.Secret()),
 			notify.WithListener(listener.ID),
 		}
 		if listener.Consumer != "" {
@@ -142,24 +142,24 @@ func runDoctor(ctx context.Context, cmd *cli.Command) error {
 		}
 		notifyClient, err := notify.New(notifyOpts...)
 		if err != nil {
-			return fmt.Errorf("mxRaven notification listener %s: %w", listener.ID, err)
+			return fmt.Errorf("connect to Corbie notification listener %s: %w", listener.ID, err)
 		}
 		_ = notifyClient.Close()
-		fmt.Printf("mxRaven %s listener %s: ok\n", listener.Kind, listener.ID)
+		fmt.Printf("Corbie %s listener %s: ok\n", listener.Kind, listener.ID)
 	}
 	if submission, ok := cfg.Listener("submission"); ok {
-		dialer := client.NewDialer(cfg.MXRaVen.SubmissionHost, cfg.MXRaVen.SubmissionPort)
+		dialer := client.NewDialer(cfg.Corbie.SubmissionHost, cfg.Corbie.SubmissionPort)
 		dialer.StartTLS = true
 		dialer.RequireTLS = true
 		dialer.LocalName = cfg.Hostname
 		dialer.ConnectTimeout = 15 * time.Second
-		dialer.Auth = &client.ClientAuth{Username: submission.KeyPrefix, Password: submission.Secret()}
+		dialer.Auth = &client.ClientAuth{Username: submission.Username, Password: submission.Secret()}
 		conn, err := dialer.DialContext(ctx)
 		if err != nil {
-			return fmt.Errorf("mxRaven submission: %w", err)
+			return fmt.Errorf("corbie submission: %w", err)
 		}
 		_ = conn.Quit()
-		fmt.Println("mxRaven submission: ok")
+		fmt.Println("Corbie submission: ok")
 	}
 	return nil
 }

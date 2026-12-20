@@ -3,14 +3,14 @@ title: Quickstart
 weight: 20
 ---
 
-perch works in three ways: run it locally without mxRaven, connect an mxRaven
+perch works in three ways: run it locally without Corbie, connect a Corbie
 workspace to receive and send real mail, or use only the `perch mail` CLI
 against an existing IMAP/SMTP server.
 
-## Try locally, no mxRaven needed
+## Try locally, no Corbie needed
 
 `perch init` creates a standalone configuration and first account without
-contacting mxRaven.
+contacting Corbie.
 
 ```sh
 perch init \
@@ -27,13 +27,13 @@ perch serve --config ~/.local/share/perch/perch.yaml
 
 This gives you a local mailbox for testing IMAP clients and the read-only CLI
 commands. It does not receive mail from the internet or relay outbound mail;
-use the mxRaven path below for that.
+use the Corbie path below for that.
 
 Then [connect a mail client](#connect-a-mail-client).
 
 ## Use an existing IMAP/SMTP server
 
-The `perch mail` client does not require `perch serve` or mxRaven. Point it at
+The `perch mail` client does not require `perch serve` or Corbie. Point it at
 any standard IMAP and SMTP submission server:
 
 ```sh
@@ -53,19 +53,18 @@ Use `--starttls` for IMAP STARTTLS, or `--smtp-starttls` and
 `--smtp-implicit-tls` for SMTP. See [Mail client](../mail/_index.md) for all
 connection and credential flags.
 
-## Receive real mail with mxRaven
+## Receive real mail with Corbie
 
-To receive mail from the public internet and send outbound mail, perch uses an
-[mxRaven](https://mxraven.com) workspace for the public edge: MX,
-SPF/DKIM/DMARC, IP reputation, and spam filtering. The free plan includes one
-workspace with 1,000 inbound and 1,000 outbound emails a month, with no card
-required. See [mxRaven pricing](https://mxraven.com/pricing).
+To receive mail from the public internet and send outbound mail, perch uses a
+[Corbie](https://corbie.sh) workspace for the public edge: MX,
+SPF/DKIM/DMARC, IP reputation, and spam filtering. Corbie is open source under
+AGPL-3.0; use a hosted workspace at corbie.sh or self-host it.
 
-### 1. Provision mxRaven and generate config
+### 1. Provision Corbie and generate config
 
 Run `perch setup` with your workspace slug and domain. perch prints a code and
-opens the mxRaven dashboard so a workspace owner can approve the application.
-See [Authorize perch with mxRaven](authorize-perch.md) for the approval steps.
+opens the Corbie dashboard so a workspace owner can approve the application.
+See [Authorize perch with Corbie](authorize-perch.md) for the approval steps.
 
 ```sh
 perch setup \
@@ -76,13 +75,14 @@ perch setup \
   --hostname localhost
 ```
 
-`perch setup` configures your domain, inbound route, submission listener,
-spam/auth rules, and writes `perch.yaml`. Publish the DNS records printed by the
-wizard, or pass `--wait` to wait until DNS verifies.
+`perch setup` configures your sending domain, Corbie MTA listener and Lua
+routing script, inbound route, submission listener, and listener credentials,
+then writes `perch.yaml`. Publish the DNS records printed by the wizard, or
+pass `--wait` to wait until DNS verifies.
 
 For CI or a terminal without a browser, pass `--token` or set
-`MXRAVEN_API_TOKEN` instead. See
-[Use an API token for automation](mxraven-api-key.md).
+`CORBIE_API_TOKEN` instead. See
+[Use an API token for automation](corbie-api-key.md).
 
 ### 2. Create an account and start the server
 
@@ -117,7 +117,7 @@ perch mail list --server 127.0.0.1:1143 --plaintext --username you@example.com
 perch mail search --server 127.0.0.1:1143 --plaintext --username you@example.com \
   --query 'unseen' --json
 
-# Send a message with an attachment (requires the mxRaven path above).
+# Send a message with an attachment (requires the Corbie path above).
 perch mail send --smtp-server 127.0.0.1:1587 --smtp-plaintext \
   --from you@example.com --to alice@example.com \
   --subject 'Hello' --body 'See attached.' --attach report.pdf

@@ -61,6 +61,16 @@ func (s *Store) UpsertOutboundAccepted(ctx context.Context, out Outbound) error 
 	if err != nil {
 		return fmt.Errorf("lookup outbound: %w", err)
 	}
+	// Corbie publishes one accepted event per recipient, all sharing the
+	// message reference. Merge recipient addresses so the outbound row keeps
+	// the complete fan-out.
+	var existingJSON string
+	if err := tx.QueryRowContext(ctx, `SELECT recipients_json FROM outbound WHERE id = ?`, id).Scan(&existingJSON); err != nil {
+		return fmt.Errorf("read outbound recipients: %w", err)
+	}
+	var existing []string
+	_ = json.Unmarshal([]byte(existingJSON), &existing)
+	recipients, _ = json.Marshal(mergeRecipients(existing, out.Recipients))
 	_, err = tx.ExecContext(ctx, `
 		UPDATE outbound SET account_id = COALESCE(?, account_id), message_ref = ?, task_id = ?,
 			from_address = ?, recipients_json = ?, subject = ?, size = ?,
@@ -72,6 +82,25 @@ func (s *Store) UpsertOutboundAccepted(ctx context.Context, out Outbound) error 
 		return fmt.Errorf("update outbound accepted: %w", err)
 	}
 	return tx.Commit()
+}
+
+func mergeRecipients(existing, incoming []string) []string {
+	out := make([]string, 0, len(existing)+len(incoming))
+	seen := make(map[string]struct{}, len(existing)+len(incoming))
+	for _, list := range [][]string{existing, incoming} {
+		for _, address := range list {
+			key := strings.ToLower(strings.TrimSpace(address))
+			if key == "" {
+				continue
+			}
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = struct{}{}
+			out = append(out, strings.TrimSpace(address))
+		}
+	}
+	return out
 }
 
 // RecordOutboundAttempt updates the latest attempt status for a submission.

@@ -5,12 +5,13 @@ bookCollapseSection: false
 ---
 
 perch is a small IMAP mailbox service backed by
-[mxRaven](https://mxraven.com). These pages cover installation, mxRaven
-provisioning, storage, TLS, operations, and the `perch` command-line client.
+[Corbie](https://corbie.sh), the open-source mail platform. These pages cover
+installation, Corbie provisioning, storage, TLS, operations, and the `perch`
+command-line client.
 
 Start with [Installation](getting-started/installation.md) and the
 [Quickstart](getting-started/quickstart.md). Before provisioning, follow
-[Authorize perch with mxRaven](getting-started/authorize-perch.md). Then use the
+[Authorize perch with Corbie](getting-started/authorize-perch.md). Then use the
 [CLI reference](cli/_index.md) for command details. For agent and application
 patterns, see [Agents and applications](mail/agents.md).
 

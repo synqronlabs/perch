@@ -12,7 +12,7 @@ for verification details.
 
 ## With Go
 
-If you have Go 1.26.4 or later, `go install` builds the latest tagged release.
+If you have Go 1.27.0 or later, `go install` builds the latest tagged release.
 CGO is not required.
 
 ```sh
@@ -71,7 +71,7 @@ Windows users can download the `.zip` archive for their architecture from the
 
 ## From source
 
-Requires Go 1.26.4 or later:
+Requires Go 1.27.0 or later:
 
 ```sh
 CGO_ENABLED=0 go build -trimpath -o perch ./cmd/perch

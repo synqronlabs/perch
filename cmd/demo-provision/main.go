@@ -1,6 +1,6 @@
-// Command demo-provision configures the mxRaven submission listener used by the
-// perch live demo. It sets a rejecting default terminal action and adds one
-// allow rule for the demo domain.
+// Command demo-provision configures the Corbie submission listener used by the
+// perch live demo. It publishes a routing script that allows mail only to the
+// demo domain and delivers it through the shared pool.
 package main
 
 import (
@@ -8,19 +8,19 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 	"time"
 
-	"github.com/go-faster/jx"
 	"github.com/google/uuid"
-	"github.com/synqronlabs/mxraven-go/admin"
-	"github.com/synqronlabs/mxraven-go/admin/api"
-	"github.com/synqronlabs/perch/internal/mxauth"
+	"github.com/synqronlabs/corbie-go/v2/admin"
+	"github.com/synqronlabs/perch/internal/corbieauth"
 )
 
 func main() {
-	workspace := flag.String("workspace", "kush", "mxRaven workspace slug")
+	workspace := flag.String("workspace", "kush", "Corbie workspace slug")
 	listenerID := flag.String("listener", "", "submission listener ID")
-	domain := flag.String("domain", "tryperch.mxraven.com", "demo domain")
+	domain := flag.String("domain", "tryperch.corbie.sh", "demo domain")
 	flag.Parse()
 	if *listenerID == "" {
 		fatal("--listener is required")
@@ -32,12 +32,12 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
 
-	authCfg := mxauth.Config{
-		Issuer:       mxauth.DefaultIssuer,
-		DashboardURL: mxauth.DefaultDashboardURL,
-		ClientID:     mxauth.DefaultClientID,
+	authCfg := corbieauth.Config{
+		Issuer:       corbieauth.DefaultIssuer,
+		DashboardURL: corbieauth.DefaultDashboardURL,
+		ClientID:     corbieauth.DefaultClientID,
 	}
-	auth, err := mxauth.Start(ctx, authCfg)
+	auth, err := corbieauth.Start(ctx, authCfg)
 	if err != nil {
 		fatal("start device authorization: %v", err)
 	}
@@ -45,7 +45,7 @@ func main() {
 	fmt.Printf("  %s\n\n", auth.ConsentURL(authCfg.DashboardURL))
 	fmt.Printf("Code: %s\n\n", auth.UserCode)
 	fmt.Println("Waiting for approval...")
-	token, err := mxauth.Wait(ctx, authCfg, auth)
+	token, err := corbieauth.Wait(ctx, authCfg, auth)
 	if err != nil {
 		fatal("authorize: %v", err)
 	}
@@ -54,71 +54,52 @@ func main() {
 	if err != nil {
 		fatal("create admin client: %v", err)
 	}
-	params := api.UpdateListenerDefaultTerminalActionParams{
-		Slug:       api.TenantSlug(*workspace),
-		ListenerID: id,
-	}
-	rejectPayload := api.DefaultTerminalActionPayload{
-		"smtp_status_code":     jx.Raw("550"),
-		"enhanced_status_code": jx.Raw(`"5.7.1"`),
-		"message":              jx.Raw(`"The perch live demo only accepts @tryperch.mxraven.com recipients"`),
-		"audit_reason":         jx.Raw(`"perch_demo_external_recipient_blocked"`),
-	}
-	res, err := client.UpdateListenerDefaultTerminalAction(ctx, &api.UpdateListenerDefaultTerminalActionRequest{
-		ActionType:    api.DefaultTerminalActionTypeREJECT,
-		ActionPayload: api.OptDefaultTerminalActionPayload{Set: true, Value: rejectPayload},
-	}, params)
+	source := demoScript(*domain)
+	draft, err := client.Workspace(*workspace).RoutingScripts.CreateRevision(ctx, id, source)
 	if err != nil {
-		fatal("set default terminal action: %v", err)
+		fatal("save submission routing script: %v", err)
 	}
-	if problem, ok := admin.ProblemFrom(res); ok {
-		fatal("set default terminal action: %s: %s", problem.Code, problem.Detail)
-	}
-	fmt.Println("submission listener default terminal action: REJECT")
-
-	expr := fmt.Sprintf(`len(envelope.rcpt_to) <= 5 && all(envelope.rcpt_to, # endsWith "@%s")`, *domain)
-	listParams := api.ListRoutingRulesParams{Slug: api.TenantSlug(*workspace), ListenerID: id}
-	listRes, err := client.ListRoutingRules(ctx, listParams)
-	if err != nil {
-		fatal("list routing rules: %v", err)
-	}
-	if problem, ok := admin.ProblemFrom(listRes); ok {
-		fatal("list routing rules: %s: %s", problem.Code, problem.Detail)
-	}
-	existing := false
-	if okRes, ok := listRes.(*api.ListRoutingRulesOKHeaders); ok {
-		for _, rule := range okRes.Response {
-			fmt.Printf("existing rule priority=%d active=%t action=%s expr=%s\n", rule.Priority, rule.IsActive, rule.Action.Type, rule.ExpressionText)
-			if rule.ExpressionText == expr && rule.Action.Type == api.DeliverActionRoutingRuleAction {
-				existing = true
-			}
+	if !draft.Publishable {
+		for _, diagnostic := range draft.Diagnostics {
+			fmt.Fprintf(os.Stderr, "diagnostic line %d:%d: %s\n", diagnostic.Line, diagnostic.Column, diagnostic.Message)
 		}
-	} else {
-		fatal("list routing rules: unexpected response %T", listRes)
+		fatal("submission routing script is not publishable")
 	}
-	if existing {
-		fmt.Println("allow rule already exists")
-		return
+	if _, err := client.Workspace(*workspace).RoutingScripts.PublishRevision(ctx, id, draft.Revision); err != nil {
+		fatal("publish submission routing script: %v", err)
 	}
-	action := api.RoutingRuleAction{
-		Type: api.DeliverActionRoutingRuleAction,
-		DeliverAction: api.DeliverAction{
-			ActionType:    api.DeliverActionActionTypeDELIVER,
-			ActionPayload: api.EmptyActionPayload{},
-		},
-	}
-	createRes, err := client.CreateRoutingRule(ctx, &api.CreateRoutingRuleRequest{
-		Priority:       10,
-		ExpressionText: expr,
-		Action:         action,
-	}, api.CreateRoutingRuleParams{Slug: api.TenantSlug(*workspace), ListenerID: id})
-	if err != nil {
-		fatal("create allow rule: %v", err)
-	}
-	if problem, ok := admin.ProblemFrom(createRes); ok {
-		fatal("create allow rule: %s: %s", problem.Code, problem.Detail)
-	}
-	fmt.Printf("created allow rule: %s\n", expr)
+	fmt.Printf("published submission listener routing script revision %d\n", draft.Revision)
+}
+
+func demoScript(domain string) string {
+	suffix := "@" + strings.ToLower(strings.TrimSpace(domain))
+	rejectText := "The perch live demo only accepts " + suffix + " recipients"
+	return `local deps = {}
+
+function handle(mail, corbie)
+  local suffix = ` + strconv.Quote(suffix) + `
+  if #mail.envelope.rcpt_to > 5 then
+    return corbie.reject{
+      code = 550,
+      enhanced = "5.7.1",
+      text = ` + strconv.Quote("The perch live demo accepts at most 5 recipients per message") + `,
+      reason = "perch_demo_recipient_limit",
+    }
+  end
+  for _, rcpt in ipairs(mail.envelope.rcpt_to) do
+    local normalized = string.lower(rcpt)
+    if #normalized < #suffix or normalized:sub(-#suffix) ~= suffix then
+      return corbie.reject{
+        code = 550,
+        enhanced = "5.7.1",
+        text = ` + strconv.Quote(rejectText) + `,
+        reason = "perch_demo_external_recipient_blocked",
+      }
+    end
+  end
+  return corbie.deliver:shared()
+end
+`
 }
 
 func fatal(format string, args ...any) {

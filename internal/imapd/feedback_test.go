@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/emersion/go-imap/v2"
-	mxfeedback "github.com/synqronlabs/mxraven-go/mail/feedback"
+	corbiefeedback "github.com/synqronlabs/corbie-go/v2/mail/feedback"
 	"github.com/synqronlabs/perch/internal/config"
 	"github.com/synqronlabs/perch/internal/hub"
 	"github.com/synqronlabs/perch/internal/password"
@@ -35,9 +35,9 @@ func TestFeedbackTraining(t *testing.T) {
 		_, _ = w.Write([]byte(`{"status":"learned","disposition":"spam","matched_hash_kind":"accepted_eml_sha256"}`))
 	}))
 	defer server.Close()
-	client, err := mxfeedback.New(
-		mxfeedback.WithBaseURL(server.URL),
-		mxfeedback.WithCredentials("key", "secret"),
+	client, err := corbiefeedback.New(
+		corbiefeedback.WithBaseURL(server.URL),
+		corbiefeedback.WithCredentials("key", "secret"),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +73,7 @@ func TestFeedbackTraining(t *testing.T) {
 	}
 	srv := New(cfg, st, hub.New(), nil, slog.Default())
 	srv.feedback = client
-	srv.trainFeedback(context.Background(), mxfeedback.DispositionSpam, msg)
+	srv.trainFeedback(context.Background(), corbiefeedback.DispositionSpam, msg)
 	select {
 	case body := <-received:
 		if !strings.Contains(body, "spam body") {
@@ -88,12 +88,12 @@ func TestFeedbackKeywordMapping(t *testing.T) {
 	tests := []struct {
 		name  string
 		flags []imap.Flag
-		want  mxfeedback.Disposition
+		want  corbiefeedback.Disposition
 	}{
-		{"dollar junk", []imap.Flag{"$Junk"}, mxfeedback.DispositionSpam},
-		{"legacy junk", []imap.Flag{"Junk"}, mxfeedback.DispositionSpam},
-		{"dollar not junk", []imap.Flag{"$NotJunk"}, mxfeedback.DispositionHam},
-		{"legacy not junk", []imap.Flag{"NonJunk"}, mxfeedback.DispositionHam},
+		{"dollar junk", []imap.Flag{"$Junk"}, corbiefeedback.DispositionSpam},
+		{"legacy junk", []imap.Flag{"Junk"}, corbiefeedback.DispositionSpam},
+		{"dollar not junk", []imap.Flag{"$NotJunk"}, corbiefeedback.DispositionHam},
+		{"legacy not junk", []imap.Flag{"NonJunk"}, corbiefeedback.DispositionHam},
 		{"conflicting", []imap.Flag{"$Junk", "NonJunk"}, ""},
 		{"unrelated", []imap.Flag{imap.FlagSeen}, ""},
 	}
@@ -111,11 +111,11 @@ func TestMoveDisposition(t *testing.T) {
 		name   string
 		source string
 		dest   string
-		want   mxfeedback.Disposition
+		want   corbiefeedback.Disposition
 	}{
-		{"into junk", `\Archive`, `\Junk`, mxfeedback.DispositionSpam},
-		{"out of junk", `\Junk`, `\Archive`, mxfeedback.DispositionHam},
-		{"junk to inbox", `\Junk`, "", mxfeedback.DispositionHam},
+		{"into junk", `\Archive`, `\Junk`, corbiefeedback.DispositionSpam},
+		{"out of junk", `\Junk`, `\Archive`, corbiefeedback.DispositionHam},
+		{"junk to inbox", `\Junk`, "", corbiefeedback.DispositionHam},
 		{"junk to trash", `\Junk`, `\Trash`, ""},
 		{"unrelated", `\Archive`, "", ""},
 	}
@@ -143,9 +143,9 @@ func TestMoveTrainsFeedback(t *testing.T) {
 		_, _ = w.Write([]byte(`{"status":"learned","disposition":"` + disposition + `","matched_hash_kind":"accepted_eml_sha256"}`))
 	}))
 	defer server.Close()
-	client, err := mxfeedback.New(
-		mxfeedback.WithBaseURL(server.URL),
-		mxfeedback.WithCredentials("key", "secret"),
+	client, err := corbiefeedback.New(
+		corbiefeedback.WithBaseURL(server.URL),
+		corbiefeedback.WithCredentials("key", "secret"),
 	)
 	if err != nil {
 		t.Fatal(err)

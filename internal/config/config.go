@@ -18,8 +18,8 @@ type StorageMode string
 const (
 	// StorageSQLite keeps compressed raw messages inside the SQLite database.
 	StorageSQLite StorageMode = "sqlite"
-	// StorageS3 keeps raw messages in an S3 bucket populated by mxRaven's
-	// S3_STORE action while metadata and search indexes stay in SQLite.
+	// StorageS3 keeps raw messages in an S3 bucket populated by Corbie's
+	// archive:s3 routing effect while metadata and search indexes stay in SQLite.
 	StorageS3 StorageMode = "s3"
 )
 
@@ -32,7 +32,7 @@ type Config struct {
 	SMTP     SMTPConfig    `yaml:"submission"`
 	TLS      TLSConfig     `yaml:"tls"`
 	Storage  StorageConfig `yaml:"storage"`
-	MXRaVen  MXRaVenConfig `yaml:"mxraven"`
+	Corbie   CorbieConfig  `yaml:"corbie"`
 	Limits   LimitsConfig  `yaml:"limits"`
 	Setup    SetupConfig   `yaml:"setup"`
 }
@@ -78,7 +78,7 @@ type StorageConfig struct {
 	S3   S3Config    `yaml:"s3"`
 }
 
-// S3Config describes the bucket mxRaven writes to and perch reads from.
+// S3Config describes the bucket Corbie writes to and perch reads from.
 type S3Config struct {
 	Endpoint       string        `yaml:"endpoint"`
 	Region         string        `yaml:"region"`
@@ -104,8 +104,8 @@ func (c S3Config) Secret() string {
 	return c.SecretKey
 }
 
-// MXRaVenConfig configures the upstream mail transport.
-type MXRaVenConfig struct {
+// CorbieConfig configures the upstream mail transport.
+type CorbieConfig struct {
 	SubmissionHost  string           `yaml:"submission_host"`
 	SubmissionPort  int              `yaml:"submission_port"`
 	NotificationURL string           `yaml:"notification_url"`
@@ -113,24 +113,24 @@ type MXRaVenConfig struct {
 	Listeners       []ListenerConfig `yaml:"listeners"`
 }
 
-// ListenerConfig identifies one mxRaven listener and its API key.
+// ListenerConfig identifies one Corbie listener and its credential.
 type ListenerConfig struct {
-	ID           string `yaml:"id"`
-	Kind         string `yaml:"kind"` // mta or submission
-	KeyPrefix    string `yaml:"key_prefix"`
-	KeySecret    string `yaml:"key_secret"`
-	KeySecretEnv string `yaml:"key_secret_env"`
-	Consumer     string `yaml:"consumer"`
+	ID          string `yaml:"id"`
+	Kind        string `yaml:"kind"` // mta or submission
+	Username    string `yaml:"username"`
+	SecretValue string `yaml:"secret"`
+	SecretEnv   string `yaml:"secret_env"`
+	Consumer    string `yaml:"consumer"`
 }
 
 // Secret returns the listener secret from the environment when configured.
 func (l ListenerConfig) Secret() string {
-	if l.KeySecretEnv != "" {
-		if value := os.Getenv(l.KeySecretEnv); value != "" {
+	if l.SecretEnv != "" {
+		if value := os.Getenv(l.SecretEnv); value != "" {
 			return value
 		}
 	}
-	return l.KeySecret
+	return l.SecretValue
 }
 
 // LimitsConfig bounds resource use.
@@ -171,11 +171,11 @@ func Default() Config {
 			ReconcileEvery: 5 * time.Minute,
 			SpoolMaxBytes:  256 << 20,
 		}},
-		MXRaVen: MXRaVenConfig{
-			SubmissionHost:  "smtp.mxraven.email",
+		Corbie: CorbieConfig{
+			SubmissionHost:  "smtp.corbie.mx",
 			SubmissionPort:  587,
-			NotificationURL: "wss://notifications.mxraven.com",
-			FeedbackURL:     "https://api.mxraven.com",
+			NotificationURL: "wss://nats.corbie.sh",
+			FeedbackURL:     "https://api.corbie.sh",
 		},
 		Limits: LimitsConfig{
 			MaxMessageBytes:   25 << 20,
@@ -257,17 +257,17 @@ func (c Config) Validate() error {
 	if c.TLS.ACME.Enabled && len(c.TLS.ACME.Domains) == 0 {
 		return errors.New("tls.acme.domains is required when ACME is enabled")
 	}
-	for i, listener := range c.MXRaVen.Listeners {
+	for i, listener := range c.Corbie.Listeners {
 		if listener.ID == "" {
-			return fmt.Errorf("mxraven.listeners[%d].id is required", i)
+			return fmt.Errorf("corbie.listeners[%d].id is required", i)
 		}
-		if listener.KeyPrefix == "" || listener.Secret() == "" {
-			return fmt.Errorf("mxraven.listeners[%d] requires key_prefix and a secret", i)
+		if listener.Username == "" || listener.Secret() == "" {
+			return fmt.Errorf("corbie.listeners[%d] requires username and a secret", i)
 		}
 		switch listener.Kind {
 		case "mta", "submission":
 		default:
-			return fmt.Errorf("mxraven.listeners[%d].kind must be mta or submission", i)
+			return fmt.Errorf("corbie.listeners[%d].kind must be mta or submission", i)
 		}
 	}
 	if c.IMAP.Addr == "" && c.IMAP.IMAPSAddr == "" && c.SMTP.Addr == "" && c.SMTP.TLSAddr == "" {
@@ -312,7 +312,7 @@ func (c Config) EnsureDataDir() error {
 
 // Listener returns the first configured listener of kind, if any.
 func (c Config) Listener(kind string) (ListenerConfig, bool) {
-	for _, listener := range c.MXRaVen.Listeners {
+	for _, listener := range c.Corbie.Listeners {
 		if listener.Kind == kind {
 			return listener, true
 		}
@@ -324,6 +324,26 @@ func validS3KeyTemplate(template string) bool {
 	if !strings.Contains(template, "{{.task.id}}") || !strings.HasSuffix(strings.ToLower(template), ".eml") {
 		return false
 	}
-	return strings.Contains(template, "{{.mailbox.address}}") ||
-		(strings.Contains(template, "{{.mailbox.local_part}}") && strings.Contains(template, "{{.mailbox.domain}}"))
+	hasAddress := strings.Contains(template, "{{.mailbox.address}}")
+	hasParts := strings.Contains(template, "{{.mailbox.local_part}}") && strings.Contains(template, "{{.mailbox.domain}}")
+	if !hasAddress && !hasParts {
+		return false
+	}
+	rest := template
+	for {
+		start := strings.Index(rest, "{{.")
+		if start < 0 {
+			return true
+		}
+		end := strings.Index(rest[start:], "}}")
+		if end < 0 {
+			return false
+		}
+		switch strings.TrimSpace(rest[start+3 : start+end]) {
+		case "mailbox.address", "mailbox.local_part", "mailbox.domain", "task.id":
+		default:
+			return false
+		}
+		rest = rest[start+end+2:]
+	}
 }

@@ -14,7 +14,7 @@ type keyPart struct {
 	variable string
 }
 
-// mailboxAddressFromKey extracts the recipient address from an mxRaven S3 key.
+// mailboxAddressFromKey extracts the recipient address from a Corbie S3 key.
 // It supports the documented mailbox.* and recipient.* variable families and
 // ignores other variables such as task.id and date.*.
 func mailboxAddressFromKey(template, key string) (string, error) {

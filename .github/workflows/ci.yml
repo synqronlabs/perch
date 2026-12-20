@@ -29,9 +29,9 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          # go.mod declares the minimum supported version (1.26.4); official
-          # builds use the latest patched Go 1.26.x to avoid known stdlib CVEs.
-          go-version: "1.26"
+          # go.mod declares the minimum supported version (1.27.0); official
+          # builds use the latest patched Go 1.27.x to avoid known stdlib CVEs.
+          go-version: "1.27"
           check-latest: true
           cache: true
 
@@ -59,16 +59,16 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          # go.mod declares the minimum supported version (1.26.4); official
-          # builds use the latest patched Go 1.26.x to avoid known stdlib CVEs.
-          go-version: "1.26"
+          # go.mod declares the minimum supported version (1.27.0); official
+          # builds use the latest patched Go 1.27.x to avoid known stdlib CVEs.
+          go-version: "1.27"
           check-latest: true
           cache: true
 
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.14.0
+          version: v2.15.0
           args: --timeout=5m
 
   vulncheck:
@@ -84,9 +84,9 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          # go.mod declares the minimum supported version (1.26.4); official
-          # builds use the latest patched Go 1.26.x to avoid known stdlib CVEs.
-          go-version: "1.26"
+          # go.mod declares the minimum supported version (1.27.0); official
+          # builds use the latest patched Go 1.27.x to avoid known stdlib CVEs.
+          go-version: "1.27"
           check-latest: true
           cache: true
 
@@ -107,7 +107,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version: "1.26"
+          go-version: "1.27"
           check-latest: true
           cache: true
 
@@ -140,9 +140,9 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          # go.mod declares the minimum supported version (1.26.4); official
-          # builds use the latest patched Go 1.26.x to avoid known stdlib CVEs.
-          go-version: "1.26"
+          # go.mod declares the minimum supported version (1.27.0); official
+          # builds use the latest patched Go 1.27.x to avoid known stdlib CVEs.
+          go-version: "1.27"
           check-latest: true
           cache: true
 

@@ -14,7 +14,7 @@ perch serve [OPTIONS]
 
 ## Description
 
-serve runs in the foreground and starts the configured IMAP, IMAPS, submission, and SMTPS listeners plus the mxRaven WebSocket consumer and S3 reconciler.
+serve runs in the foreground and starts the configured IMAP, IMAPS, submission, and SMTPS listeners plus the Corbie notification consumer and S3 reconciler.
 
 It logs to stderr, drains connections on SIGTERM/SIGINT for up to five seconds, and reloads certificate files on SIGHUP when tls.cert_file and tls.key_file are set. It does not fork, write a PID file, or support socket activation.
 

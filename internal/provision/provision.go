@@ -1,5 +1,5 @@
-// Package provision creates the mxRaven domain, listeners, keys, routes, and
-// S3 archive rule needed by a perch installation.
+// Package provision creates the Corbie domain, listeners, credentials,
+// routing script, and inbound route needed by a perch installation.
 package provision
 
 import (
@@ -10,12 +10,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/synqronlabs/mxraven-go/admin"
-	"github.com/synqronlabs/mxraven-go/admin/api"
+	"github.com/synqronlabs/corbie-go/v2/admin"
+	"github.com/synqronlabs/corbie-go/v2/admin/api"
 	"github.com/synqronlabs/perch/internal/config"
 )
 
-// Record is one DNS instruction returned by mxRaven.
+// Record is one DNS instruction returned by Corbie.
 type Record struct {
 	Name     string
 	Type     string
@@ -65,7 +65,7 @@ type Result struct {
 	RouteID  uuid.UUID
 }
 
-// Run creates or reuses the mxRaven resources. It never stores the
+// Run creates or reuses the Corbie resources. It never stores the
 // control-plane token.
 func Run(ctx context.Context, opts Options) (*Result, error) {
 	if strings.TrimSpace(opts.Tenant) == "" {
@@ -103,14 +103,14 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 	if opts.DryRun {
 		result.Notes = []string{
 			"would create or reuse sending domain " + sendingDomain,
-			"would create MTA listener and inbound route for " + inboundDomain,
-			"would enable client notifications and mint an MTA API key",
+			"would create MTA listener, publish its routing script, and create inbound route for " + inboundDomain,
+			"would enable client notifications and mint an MTA listener credential",
 		}
 		if opts.EnableSubmission {
-			result.Notes = append(result.Notes, "would create submission listener, sending-domain policy, and API key")
+			result.Notes = append(result.Notes, "would create submission listener, sending-domain policy, and listener credential")
 		}
 		if opts.Storage.Mode == config.StorageS3 {
-			result.Notes = append(result.Notes, "would create S3 integration and S3_STORE routing rule")
+			result.Notes = append(result.Notes, "would create S3 integration and archive inbound mail through the routing script")
 		}
 		return result, nil
 	}
@@ -129,7 +129,7 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 	}
 	client, err := admin.New(adminOpts...)
 	if err != nil {
-		return nil, fmt.Errorf("create mxRaven admin client: %w", err)
+		return nil, fmt.Errorf("create Corbie admin client: %w", err)
 	}
 	ws := client.Workspace(opts.Tenant)
 	if _, err := ws.Tenant.Get(ctx); err != nil {
@@ -162,20 +162,34 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 			return nil, fmt.Errorf("configure MTA rate limit: %w", err)
 		}
 	}
-	if err := ensureAuthRules(ctx, ws, mta.ID, opts); err != nil {
+
+	storageRefName := ""
+	if opts.Storage.Mode == config.StorageS3 {
+		storageRefName = storageRef(opts.Storage.S3, inboundDomain)
+		if err := ensureStorage(ctx, ws, storageRefName, opts.Storage.S3); err != nil {
+			return nil, err
+		}
+		result.Config.Setup.StorageRef = storageRefName
+	}
+	source, err := mtaScript(opts, storageRefName)
+	if err != nil {
 		return nil, err
 	}
+	if err := ensureRoutingScript(ctx, ws, mta.ID, source); err != nil {
+		return nil, err
+	}
+
 	notification, err := ws.Listeners.SetNotifications(ctx, mta.ID, true)
 	if err != nil {
 		return nil, fmt.Errorf("enable MTA notifications: %w", err)
 	}
-	mtaKey, err := ws.APIKeys.Create(ctx, mta.ID)
+	mtaKey, err := ws.ListenerCredentials.CreateCredential(ctx, mta.ID)
 	if err != nil {
-		return nil, fmt.Errorf("create MTA API key: %w", err)
+		return nil, fmt.Errorf("create MTA listener credential: %w", err)
 	}
-	result.Config.MXRaVen.Listeners = append(result.Config.MXRaVen.Listeners, config.ListenerConfig{
-		ID: mta.ID.String(), Kind: "mta", KeyPrefix: mtaKey.Username,
-		KeySecret: mtaKey.Secret, Consumer: notification.Consumer,
+	result.Config.Corbie.Listeners = append(result.Config.Corbie.Listeners, config.ListenerConfig{
+		ID: mta.ID.String(), Kind: "mta", Username: mtaKey.Username,
+		SecretValue: mtaKey.Secret, Consumer: notification.Consumer,
 	})
 
 	route, err := ensureInboundRoute(ctx, ws, mta.ID, inboundDomain)
@@ -184,17 +198,6 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 	}
 	result.RouteID = route.ID
 	result.DNS = append(result.DNS, records(route.RequiredCustomerRecords)...)
-
-	if opts.Storage.Mode == config.StorageS3 {
-		ref := storageRef(opts.Storage.S3, inboundDomain)
-		if err := ensureStorage(ctx, ws, ref, opts.Storage.S3); err != nil {
-			return nil, err
-		}
-		if err := ensureS3Rule(ctx, ws, mta.ID, ref, opts.Storage.S3); err != nil {
-			return nil, err
-		}
-		result.Config.Setup.StorageRef = ref
-	}
 
 	if opts.EnableSubmission {
 		submission, err := ensureSubmission(ctx, ws)
@@ -207,36 +210,48 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 			return nil, fmt.Errorf("enable submission notifications: %w", err)
 		}
 		if _, err := ws.SendingDomainPolicies.Replace(ctx, submission.ID, api.ReplaceSendingDomainPolicyRequest{
-			Grants: []api.SendingDomainPolicyGrantRequest{{
-				DomainID: sending.ID, SubdomainScope: api.SendingDomainSubdomainScopeExact,
-			}},
+			Grants: []api.SendingDomainPolicyGrantRequest{{DomainID: sending.ID}},
 		}); err != nil {
 			return nil, fmt.Errorf("authorize sending domain on submission listener: %w", err)
 		}
-		subKey, err := ws.APIKeys.Create(ctx, submission.ID)
+		subKey, err := ws.ListenerCredentials.CreateCredential(ctx, submission.ID)
 		if err != nil {
-			return nil, fmt.Errorf("create submission API key: %w", err)
+			return nil, fmt.Errorf("create submission listener credential: %w", err)
 		}
-		result.Config.MXRaVen.Listeners = append(result.Config.MXRaVen.Listeners, config.ListenerConfig{
+		result.Config.Corbie.Listeners = append(result.Config.Corbie.Listeners, config.ListenerConfig{
 			ID: submission.ID.String(), Kind: "submission",
-			KeyPrefix: subKey.Username, KeySecret: subKey.Secret, Consumer: subNotification.Consumer,
+			Username: subKey.Username, SecretValue: subKey.Secret, Consumer: subNotification.Consumer,
 		})
 	}
 
-	result.Config.MXRaVen.SubmissionHost = "smtp.mxraven.email"
-	result.Config.MXRaVen.SubmissionPort = 587
-	result.Config.MXRaVen.NotificationURL = "wss://notifications.mxraven.com"
+	result.Config.Corbie.SubmissionHost = "smtp.corbie.mx"
+	result.Config.Corbie.SubmissionPort = 587
+	result.Config.Corbie.NotificationURL = "wss://nats.corbie.sh"
+	result.Config.Corbie.FeedbackURL = "https://api.corbie.sh"
 	result.DNS = dedupeRecords(result.DNS)
 	return result, nil
 }
 
-func ensureDomain(ctx context.Context, ws *admin.Workspace, name string) (*api.Domain, error) {
+func ensureDomain(ctx context.Context, ws *admin.Workspace, name string) (*admin.Domain, error) {
 	for domain, err := range ws.Domains.List(ctx, admin.ListDomainsOptions{}) {
 		if err != nil {
 			return nil, fmt.Errorf("list domains: %w", err)
 		}
 		if strings.EqualFold(domain.DomainName, name) {
-			return &domain, nil
+			if domain.SendingEnabled {
+				return &domain, nil
+			}
+			var dmarc *string
+			if address, ok := domain.DmarcReportAddress.Get(); ok && address != "" {
+				dmarc = &address
+			}
+			enabled, err := ws.Domains.Replace(ctx, domain.ID, admin.ReplaceDomainInput{
+				DMARCReportAddress: dmarc, SendingEnabled: true,
+			})
+			if err != nil {
+				return nil, fmt.Errorf("enable sending on domain %q: %w", name, err)
+			}
+			return enabled, nil
 		}
 	}
 	domain, err := ws.Domains.Create(ctx, admin.CreateDomainInput{DomainName: name})
@@ -246,8 +261,8 @@ func ensureDomain(ctx context.Context, ws *admin.Workspace, name string) (*api.D
 	return domain, nil
 }
 
-func ensureMTA(ctx context.Context, ws *admin.Workspace) (*api.Listener, error) {
-	for listener, err := range ws.Listeners.List(ctx, admin.ListListenersOptions{ListenerType: api.ListenerTypeMta}) {
+func ensureMTA(ctx context.Context, ws *admin.Workspace) (*admin.Listener, error) {
+	for listener, err := range ws.Listeners.List(ctx, admin.ListListenersOptions{ListenerType: admin.ListenerTypeMta}) {
 		if err != nil {
 			return nil, fmt.Errorf("list MTA listeners: %w", err)
 		}
@@ -256,10 +271,8 @@ func ensureMTA(ctx context.Context, ws *admin.Workspace) (*api.Listener, error) 
 		}
 	}
 	listener, err := ws.Listeners.Create(ctx, admin.CreateListenerInput{
-		DisplayName: "perch inbound", ListenerType: api.ListenerTypeMta,
-		StreamType:                   api.CreatableListenerStreamTypeTransactional,
-		DefaultTerminalActionType:    api.DefaultTerminalActionTypeDROP,
-		DefaultTerminalActionPayload: admin.DropPayload("perch mailbox ingest"),
+		DisplayName: "perch inbound", ListenerType: admin.ListenerTypeMta,
+		StreamType: admin.CreatableListenerStreamTypeTransactional,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create MTA listener: %w", err)
@@ -267,8 +280,8 @@ func ensureMTA(ctx context.Context, ws *admin.Workspace) (*api.Listener, error) 
 	return listener, nil
 }
 
-func ensureSubmission(ctx context.Context, ws *admin.Workspace) (*api.Listener, error) {
-	for listener, err := range ws.Listeners.List(ctx, admin.ListListenersOptions{ListenerType: api.ListenerTypeSubmission}) {
+func ensureSubmission(ctx context.Context, ws *admin.Workspace) (*admin.Listener, error) {
+	for listener, err := range ws.Listeners.List(ctx, admin.ListListenersOptions{ListenerType: admin.ListenerTypeSubmission}) {
 		if err != nil {
 			return nil, fmt.Errorf("list submission listeners: %w", err)
 		}
@@ -277,10 +290,8 @@ func ensureSubmission(ctx context.Context, ws *admin.Workspace) (*api.Listener, 
 		}
 	}
 	listener, err := ws.Listeners.Create(ctx, admin.CreateListenerInput{
-		DisplayName: "perch submission", ListenerType: api.ListenerTypeSubmission,
-		StreamType:                   api.CreatableListenerStreamTypeTransactional,
-		DefaultTerminalActionType:    api.DefaultTerminalActionTypeDELIVER,
-		DefaultTerminalActionPayload: admin.DeliverPayload(),
+		DisplayName: "perch submission", ListenerType: admin.ListenerTypeSubmission,
+		StreamType: admin.CreatableListenerStreamTypeTransactional,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create submission listener: %w", err)
@@ -288,7 +299,7 @@ func ensureSubmission(ctx context.Context, ws *admin.Workspace) (*api.Listener, 
 	return listener, nil
 }
 
-func ensureInboundRoute(ctx context.Context, ws *admin.Workspace, listenerID uuid.UUID, domain string) (*api.InboundRoute, error) {
+func ensureInboundRoute(ctx context.Context, ws *admin.Workspace, listenerID uuid.UUID, domain string) (*admin.InboundRoute, error) {
 	for route, err := range ws.InboundRoutes.List(ctx, admin.ListInboundRoutesOptions{}) {
 		if err != nil {
 			return nil, fmt.Errorf("list inbound routes: %w", err)
@@ -308,13 +319,28 @@ func ensureInboundRoute(ctx context.Context, ws *admin.Workspace, listenerID uui
 }
 
 func ensureStorage(ctx context.Context, ws *admin.Workspace, ref string, cfg config.S3Config) error {
-	if _, err := ws.StorageIntegrations.GetByRef(ctx, ref); err == nil {
+	update := api.UpdateStorageIntegrationRequest{
+		DisplayName: "perch archive",
+		AccessKey:   cfg.AccessKey, SecretKey: cfg.Secret(), BucketName: cfg.Bucket,
+		Region: cfg.Region, EndpointURL: cfg.Endpoint, ForcePathStyle: cfg.ForcePathStyle,
+	}
+	if existing, err := ws.StorageIntegrations.GetByRef(ctx, ref); err == nil {
+		if _, err := ws.StorageIntegrations.Update(ctx, existing.ID, update); err != nil {
+			return fmt.Errorf("update S3 storage integration: %w", err)
+		}
+		if !existing.IsActive {
+			if _, err := ws.StorageIntegrations.SetActive(ctx, existing.ID, api.SetIntegrationActiveRequest{IsActive: true}); err != nil {
+				return fmt.Errorf("activate S3 storage integration: %w", err)
+			}
+		}
 		return nil
+	} else if !admin.IsCode(err, "storage_integration_not_found") && !admin.IsCode(err, "not_found") {
+		return fmt.Errorf("look up S3 storage integration: %w", err)
 	}
 	_, err := ws.StorageIntegrations.Create(ctx, api.CreateStorageIntegrationRequest{
-		StorageRef: ref, DisplayName: "perch archive",
-		AccessKey: cfg.AccessKey, SecretKey: cfg.Secret(), BucketName: cfg.Bucket,
-		Region: cfg.Region, EndpointURL: cfg.Endpoint, ForcePathStyle: cfg.ForcePathStyle,
+		StorageRef: ref, DisplayName: update.DisplayName,
+		AccessKey: update.AccessKey, SecretKey: update.SecretKey, BucketName: update.BucketName,
+		Region: update.Region, EndpointURL: update.EndpointURL, ForcePathStyle: update.ForcePathStyle,
 	})
 	if err != nil {
 		return fmt.Errorf("create S3 storage integration: %w", err)
@@ -322,31 +348,42 @@ func ensureStorage(ctx context.Context, ws *admin.Workspace, ref string, cfg con
 	return nil
 }
 
-func ensureS3Rule(ctx context.Context, ws *admin.Workspace, listenerID uuid.UUID, ref string, cfg config.S3Config) error {
-	for rule, err := range ws.RoutingRules.List(ctx, listenerID, admin.ListRoutingRulesOptions{ActionType: api.RoutingRuleActionKindS3STORE}) {
-		if err != nil {
-			return fmt.Errorf("list routing rules: %w", err)
-		}
-		if rule.Action.Type == api.S3StoreActionRoutingRuleAction {
-			return nil
-		}
-	}
-	_, err := ws.RoutingRules.Create(ctx, listenerID, api.CreateRoutingRuleRequest{
-		Priority: 10, ExpressionText: "true",
-		Action: api.RoutingRuleAction{
-			Type: api.S3StoreActionRoutingRuleAction,
-			S3StoreAction: api.S3StoreAction{
-				ActionType: api.S3StoreActionActionTypeS3STORE,
-				ActionPayload: api.S3StoreActionPayload{
-					StorageRef: ref, ObjectKeyTemplate: api.NewOptString(cfg.KeyTemplate),
-				},
-			},
-		},
-	})
+// ensureRoutingScript creates and publishes a revision when the listener is not
+// already running the desired source.
+func ensureRoutingScript(ctx context.Context, ws *admin.Workspace, listenerID uuid.UUID, source string) error {
+	current, err := ws.RoutingScripts.Get(ctx, listenerID)
 	if err != nil {
-		return fmt.Errorf("create S3_STORE routing rule: %w", err)
+		return fmt.Errorf("read MTA routing script: %w", err)
+	}
+	if current.Published.Set && current.Published.Value.Source == source {
+		return nil
+	}
+	draft, err := ws.RoutingScripts.CreateRevision(ctx, listenerID, source)
+	if err != nil {
+		return fmt.Errorf("save MTA routing script: %w", err)
+	}
+	if !draft.Publishable {
+		return fmt.Errorf("MTA routing script is not publishable: %s", diagnosticsText(draft.Diagnostics))
+	}
+	if _, err := ws.RoutingScripts.PublishRevision(ctx, listenerID, draft.Revision); err != nil {
+		return fmt.Errorf("publish MTA routing script: %w", err)
 	}
 	return nil
+}
+
+func diagnosticsText(diagnostics []api.ScriptDiagnostic) string {
+	if len(diagnostics) == 0 {
+		return "validation failed"
+	}
+	parts := make([]string, 0, len(diagnostics))
+	for _, diagnostic := range diagnostics {
+		location := fmt.Sprintf("line %d", diagnostic.Line)
+		if diagnostic.Column > 0 {
+			location = fmt.Sprintf("%s:%d", location, diagnostic.Column)
+		}
+		parts = append(parts, fmt.Sprintf("%s: %s", location, diagnostic.Message))
+	}
+	return strings.Join(parts, "; ")
 }
 
 func records(in []api.DNSInstructionRecord) []Record {
@@ -382,7 +419,7 @@ func storageRef(_ config.S3Config, domain string) string {
 	return "perch-" + strings.ReplaceAll(domain, ".", "-")
 }
 
-// DNSWaitOptions controls mxRaven DNS verification polling.
+// DNSWaitOptions controls Corbie DNS verification polling.
 type DNSWaitOptions struct {
 	BaseURL     string
 	Token       string
@@ -394,7 +431,7 @@ type DNSWaitOptions struct {
 	Logf        func(string, ...any)
 }
 
-// WaitForDNS polls mxRaven until the sending domain and inbound route are
+// WaitForDNS polls Corbie until the sending domain and inbound route are
 // verified, or the timeout expires.
 func WaitForDNS(ctx context.Context, opts DNSWaitOptions) error {
 	result := opts.Result
@@ -430,7 +467,7 @@ func WaitForDNS(ctx context.Context, opts DNSWaitOptions) error {
 	}
 	client, err := admin.New(adminOpts...)
 	if err != nil {
-		return fmt.Errorf("create mxRaven admin client: %w", err)
+		return fmt.Errorf("create Corbie admin client: %w", err)
 	}
 	ws := client.Workspace(opts.Tenant)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
@@ -442,7 +479,7 @@ func WaitForDNS(ctx context.Context, opts DNSWaitOptions) error {
 		if err != nil {
 			return fmt.Errorf("check sending domain: %w", err)
 		}
-		domainOK := domain.Status == api.DomainStatusVerified
+		domainOK := domain.Status == admin.DomainStatusVerified
 		routeOK := result.RouteID == uuid.Nil
 		if !routeOK {
 			route, err := ws.InboundRoutes.Get(ctx, result.RouteID)
@@ -450,90 +487,22 @@ func WaitForDNS(ctx context.Context, opts DNSWaitOptions) error {
 				return fmt.Errorf("check inbound route: %w", err)
 			}
 			routeOK = route.IsVerified
-			if route.VerificationStatus == api.InboundRouteVerificationStatusSuspended {
+			if route.VerificationStatus == admin.InboundRouteVerificationStatusSuspended {
 				return errors.New("inbound route is suspended")
 			}
 		}
-		if domain.Status == api.DomainStatusSuspended {
+		if domain.Status == admin.DomainStatusSuspended {
 			return errors.New("sending domain is suspended")
 		}
 		if domainOK && routeOK {
-			logf("mxRaven DNS verification complete")
+			logf("Corbie DNS verification complete")
 			return nil
 		}
-		logf("waiting for mxRaven DNS verification (domain=%s route=%t)", domain.Status, routeOK)
+		logf("waiting for Corbie DNS verification (domain=%s route=%t)", domain.Status, routeOK)
 		select {
 		case <-ctx.Done():
 			return fmt.Errorf("wait for DNS verification: %w", ctx.Err())
 		case <-ticker.C:
 		}
 	}
-}
-
-func ensureAuthRules(ctx context.Context, ws *admin.Workspace, listenerID uuid.UUID, opts Options) error {
-	if opts.RejectMalware {
-		if err := ensureRejectRule(ctx, ws, listenerID, 1,
-			"verdicts.has_malware",
-			"550", "5.7.1", "Message contains malware"); err != nil {
-			return err
-		}
-	}
-	if opts.RejectHighConfidenceSpam {
-		if err := ensureRejectRule(ctx, ws, listenerID, 2,
-			"verdicts.is_spam && verdicts.score >= 10.0",
-			"550", "5.7.1", "Message rejected as high-confidence spam"); err != nil {
-			return err
-		}
-	}
-	switch strings.ToLower(strings.TrimSpace(opts.AuthPolicy)) {
-	case "", "none":
-		return nil
-	case "reject-dmarc-fail":
-		return ensureRejectRule(ctx, ws, listenerID, 3,
-			`authentication.dmarc.status == "fail"`,
-			"550", "5.7.1", "Message rejected by DMARC policy")
-	case "reject-spf-fail":
-		return ensureRejectRule(ctx, ws, listenerID, 3,
-			`authentication.spf.status == "fail"`,
-			"550", "5.7.1", "Message rejected by SPF policy")
-	case "reject-unauthenticated":
-		return ensureRejectRule(ctx, ws, listenerID, 3,
-			`authentication.dmarc.status != "pass"`,
-			"550", "5.7.1", "Message rejected: DMARC did not pass")
-	default:
-		return fmt.Errorf("unknown auth policy %q", opts.AuthPolicy)
-	}
-}
-
-func ensureRejectRule(ctx context.Context, ws *admin.Workspace, listenerID uuid.UUID, priority int32, expression, code, enhanced, message string) error {
-	for rule, err := range ws.RoutingRules.List(ctx, listenerID, admin.ListRoutingRulesOptions{ActionType: api.RoutingRuleActionKindREJECT}) {
-		if err != nil {
-			return fmt.Errorf("list reject rules: %w", err)
-		}
-		if rule.ExpressionText == expression {
-			return nil
-		}
-	}
-	statusCode := 0
-	if _, err := fmt.Sscanf(code, "%d", &statusCode); err != nil {
-		return err
-	}
-	_, err := ws.RoutingRules.Create(ctx, listenerID, api.CreateRoutingRuleRequest{
-		Priority: priority, ExpressionText: expression,
-		Action: api.RoutingRuleAction{
-			Type: api.RejectActionRoutingRuleAction,
-			RejectAction: api.RejectAction{
-				ActionType: api.RejectActionActionTypeREJECT,
-				ActionPayload: api.RejectActionPayload{
-					SMTPStatusCode:     api.NewOptInt(statusCode),
-					EnhancedStatusCode: api.NewOptString(enhanced),
-					Message:            api.NewOptString(message),
-				},
-			},
-		},
-	})
-	if err != nil {
-		return fmt.Errorf("create auth reject rule: %w", err)
-	}
-	return nil
 }

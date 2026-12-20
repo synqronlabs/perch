@@ -1,12 +1,12 @@
-// Package mxauth implements the mxRaven connected-application device
+// Package corbieauth implements the Corbie connected-application device
 // authorization flow (RFC 8628) used by perch setup.
 //
-// Perch is a native client: it asks mxRaven for a code, the workspace owner
+// Perch is a native client: it asks Corbie for a code, the workspace owner
 // approves the application in the dashboard, and the identity provider issues
 // a short-lived access token plus a refresh token. The tokens exist in memory
 // for the duration of setup only; perch never writes a control-plane credential
 // to its configuration file.
-package mxauth
+package corbieauth
 
 import (
 	"bytes"
@@ -25,23 +25,24 @@ import (
 )
 
 const (
-	// DefaultIssuer is the production mxRaven identity provider.
-	DefaultIssuer = "https://id.mxraven.com"
+	// DefaultIssuer is the production Corbie control-plane issuer. Its
+	// /.well-known/openid-configuration publishes the OAuth device endpoints.
+	DefaultIssuer = "https://api.corbie.sh"
 	// DefaultDashboardURL is the production consent surface.
-	DefaultDashboardURL = "https://app.mxraven.com"
+	DefaultDashboardURL = "https://app.corbie.sh"
 
 	// DefaultClientID is the public client identifier of the production
 	// "perch" connected application. It is not a secret; callers can override
-	// it with --client-id or MXRAVEN_CLIENT_ID for staging or local builds.
-	DefaultClientID = "398301308521611673"
+	// it with --client-id or CORBIE_CLIENT_ID for staging or local builds.
+	DefaultClientID = "perch"
 
 	// DeviceGrantType is the RFC 8628 device-code grant.
 	DeviceGrantType = "urn:ietf:params:oauth:grant-type:device_code"
 
-	// DefaultScopes ask for the user's project roles and a refresh token. The
-	// control-plane permissions shown on the consent screen come from the
-	// connected application's registration, not from these OAuth scopes.
-	DefaultScopes = "openid profile email offline_access urn:zitadel:iam:org:projects:roles"
+	// DefaultScopes are the workspace permissions perch setup needs, plus a
+	// refresh token. Corbie checks them against the connected application's
+	// registered scope ceiling and the approving member's own scopes.
+	DefaultScopes = "tenant.read tenant.write domains.read domains.write listeners.read listeners.write rules.read rules.write rules.publish storage_integrations.read storage_integrations.write listener_credentials.write credentials.write offline_access"
 )
 
 const (
@@ -51,12 +52,12 @@ const (
 )
 
 // ErrAccessDenied means the owner declined the application.
-var ErrAccessDenied = errors.New("mxauth: access denied")
+var ErrAccessDenied = errors.New("corbieauth: access denied")
 
 // ErrExpired means the device code expired before it was approved.
-var ErrExpired = errors.New("mxauth: device code expired")
+var ErrExpired = errors.New("corbieauth: device code expired")
 
-// Config describes one mxRaven identity deployment.
+// Config describes one Corbie identity deployment.
 type Config struct {
 	Issuer       string
 	DashboardURL string
@@ -90,13 +91,13 @@ func (c Config) Normalize() Config {
 func (c Config) Validate() error {
 	c = c.Normalize()
 	if c.ClientID == "" {
-		return errors.New("mxauth: no client ID configured; register the perch connected application and set --client-id or MXRAVEN_CLIENT_ID")
+		return errors.New("corbieauth: no client ID configured; register the perch connected application and set --client-id or CORBIE_CLIENT_ID")
 	}
 	if _, err := url.ParseRequestURI(c.Issuer); err != nil {
-		return fmt.Errorf("mxauth: invalid issuer %q: %w", c.Issuer, err)
+		return fmt.Errorf("corbieauth: invalid issuer %q: %w", c.Issuer, err)
 	}
 	if _, err := url.ParseRequestURI(c.DashboardURL); err != nil {
-		return fmt.Errorf("mxauth: invalid dashboard URL %q: %w", c.DashboardURL, err)
+		return fmt.Errorf("corbieauth: invalid dashboard URL %q: %w", c.DashboardURL, err)
 	}
 	return nil
 }
@@ -111,7 +112,7 @@ type Authorization struct {
 	Interval                int
 }
 
-// ConsentURL is the mxRaven dashboard address the user opens. The dashboard
+// ConsentURL is the Corbie dashboard address the user opens. The dashboard
 // records the workspace consent before handing the browser to the identity
 // provider's device confirmation page.
 func (a Authorization) ConsentURL(dashboardURL string) string {
@@ -164,10 +165,10 @@ func Start(ctx context.Context, cfg Config) (Authorization, error) {
 		Interval                int    `json:"interval"`
 	}
 	if err := postForm(ctx, cfg, metadata.DeviceAuthorizationEndpoint, form, &response); err != nil {
-		return Authorization{}, fmt.Errorf("mxauth: start device authorization: %w", err)
+		return Authorization{}, fmt.Errorf("corbieauth: start device authorization: %w", err)
 	}
 	if response.DeviceCode == "" || response.UserCode == "" {
-		return Authorization{}, errors.New("mxauth: device authorization response is missing a code")
+		return Authorization{}, errors.New("corbieauth: device authorization response is missing a code")
 	}
 	if response.ExpiresIn <= 0 {
 		response.ExpiresIn = int(defaultLifetime / time.Second)
@@ -257,7 +258,7 @@ func poll(ctx context.Context, cfg Config, tokenEndpoint, deviceCode string) (*T
 				return nil, false, false, ErrExpired
 			}
 		}
-		return nil, false, false, fmt.Errorf("mxauth: poll device authorization: %w", err)
+		return nil, false, false, fmt.Errorf("corbieauth: poll device authorization: %w", err)
 	}
 	if response.Error != "" {
 		switch response.Error {
@@ -273,7 +274,7 @@ func poll(ctx context.Context, cfg Config, tokenEndpoint, deviceCode string) (*T
 		return nil, false, false, &OAuthError{Code: response.Error, Description: response.ErrorDescription}
 	}
 	if response.AccessToken == "" {
-		return nil, false, false, errors.New("mxauth: token response is missing an access token")
+		return nil, false, false, errors.New("corbieauth: token response is missing an access token")
 	}
 	return &Token{
 		AccessToken:  response.AccessToken,
@@ -284,7 +285,7 @@ func poll(ctx context.Context, cfg Config, tokenEndpoint, deviceCode string) (*T
 	}, false, false, nil
 }
 
-// TokenSource returns an admin.WithTokenSource-compatible callback that
+// NewTokenSource returns a Corbie admin token source callback that
 // refreshes the access token when it nears expiry.
 type TokenSource struct {
 	cfg   Config
@@ -310,7 +311,7 @@ func (s *TokenSource) Token(ctx context.Context) (string, error) {
 		return s.token.AccessToken, nil
 	}
 	if s.token.RefreshToken == "" {
-		return "", errors.New("mxauth: access token expired and no refresh token is available; run perch setup again")
+		return "", errors.New("corbieauth: access token expired and no refresh token is available; run perch setup again")
 	}
 	metadata, err := discover(ctx, s.cfg)
 	if err != nil {
@@ -330,10 +331,10 @@ func (s *TokenSource) Token(ctx context.Context) (string, error) {
 		ErrorDescription string `json:"error_description"`
 	}
 	if err := postForm(ctx, s.cfg, metadata.TokenEndpoint, form, &response); err != nil {
-		return "", fmt.Errorf("mxauth: refresh access token: %w", err)
+		return "", fmt.Errorf("corbieauth: refresh access token: %w", err)
 	}
 	if response.AccessToken == "" {
-		return "", errors.New("mxauth: refresh response is missing an access token")
+		return "", errors.New("corbieauth: refresh response is missing an access token")
 	}
 	s.token.AccessToken = response.AccessToken
 	if response.RefreshToken != "" {
@@ -362,27 +363,27 @@ func discover(ctx context.Context, cfg Config) (metadata, error) {
 	endpoint := cfg.Issuer + "/.well-known/openid-configuration"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return metadata{}, fmt.Errorf("mxauth: build discovery request: %w", err)
+		return metadata{}, fmt.Errorf("corbieauth: build discovery request: %w", err)
 	}
 	req.Header.Set("Accept", "application/json")
 	response, err := cfg.HTTPClient.Do(req)
 	if err != nil {
-		return metadata{}, fmt.Errorf("mxauth: discover issuer: %w", err)
+		return metadata{}, fmt.Errorf("corbieauth: discover issuer: %w", err)
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(response.Body, 512))
-		return metadata{}, fmt.Errorf("mxauth: discover issuer: status %d: %s", response.StatusCode, strings.TrimSpace(string(body)))
+		return metadata{}, fmt.Errorf("corbieauth: discover issuer: status %d: %s", response.StatusCode, strings.TrimSpace(string(body)))
 	}
 	var result metadata
 	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&result); err != nil {
-		return metadata{}, fmt.Errorf("mxauth: decode discovery document: %w", err)
+		return metadata{}, fmt.Errorf("corbieauth: decode discovery document: %w", err)
 	}
 	if result.Issuer == "" || result.DeviceAuthorizationEndpoint == "" || result.TokenEndpoint == "" {
-		return metadata{}, errors.New("mxauth: discovery document is missing required endpoints")
+		return metadata{}, errors.New("corbieauth: discovery document is missing required endpoints")
 	}
 	if strings.TrimRight(result.Issuer, "/") != cfg.Issuer {
-		return metadata{}, fmt.Errorf("mxauth: discovery issuer %q does not match %q", result.Issuer, cfg.Issuer)
+		return metadata{}, fmt.Errorf("corbieauth: discovery issuer %q does not match %q", result.Issuer, cfg.Issuer)
 	}
 	for _, endpoint := range []string{result.DeviceAuthorizationEndpoint, result.TokenEndpoint} {
 		if err := validateEndpoint(endpoint); err != nil {
@@ -395,10 +396,10 @@ func discover(ctx context.Context, cfg Config) (metadata, error) {
 func validateEndpoint(value string) error {
 	parsed, err := url.Parse(value)
 	if err != nil {
-		return fmt.Errorf("mxauth: invalid issuer endpoint: %w", err)
+		return fmt.Errorf("corbieauth: invalid issuer endpoint: %w", err)
 	}
 	if parsed.Scheme != "https" && parsed.Scheme != "http" {
-		return fmt.Errorf("mxauth: issuer endpoint %q must use http or https", value)
+		return fmt.Errorf("corbieauth: issuer endpoint %q must use http or https", value)
 	}
 	return nil
 }

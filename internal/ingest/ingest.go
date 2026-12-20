@@ -1,4 +1,4 @@
-// Package ingest consumes mxRaven notification events and stores inbound mail.
+// Package ingest consumes Corbie notification events and stores inbound mail.
 package ingest
 
 import (
@@ -10,12 +10,12 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/mail"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/synqronlabs/mxraven-go/mail/notify"
-	"github.com/synqronlabs/mxraven-go/mail/webhook"
+	"github.com/synqronlabs/corbie-go/v2/mail/notify"
 	"github.com/synqronlabs/perch/internal/blob"
 	"github.com/synqronlabs/perch/internal/config"
 	"github.com/synqronlabs/perch/internal/hub"
@@ -25,7 +25,7 @@ import (
 )
 
 // Ingester consumes the MTA listener's notification stream and, in S3 mode,
-// reconciles the mxRaven archive bucket.
+// reconciles the Corbie archive bucket.
 type Ingester struct {
 	cfg    config.Config
 	store  *store.Store
@@ -63,9 +63,9 @@ func (i *Ingester) Run(ctx context.Context) error {
 	}
 
 	var wg sync.WaitGroup
-	errCh := make(chan error, len(i.cfg.MXRaVen.Listeners))
+	errCh := make(chan error, len(i.cfg.Corbie.Listeners))
 	started := 0
-	for _, listener := range i.cfg.MXRaVen.Listeners {
+	for _, listener := range i.cfg.Corbie.Listeners {
 		started++
 		wg.Add(1)
 		go func(listener config.ListenerConfig) {
@@ -84,7 +84,7 @@ func (i *Ingester) Run(ctx context.Context) error {
 		}(listener)
 	}
 	if started == 0 {
-		i.log.Warn("no mxRaven listeners configured; inbound and submission events will not be consumed")
+		i.log.Warn("no Corbie listeners configured; inbound and submission events will not be consumed")
 		return nil
 	}
 	wg.Wait()
@@ -98,8 +98,8 @@ func (i *Ingester) Run(ctx context.Context) error {
 
 func (i *Ingester) consume(ctx context.Context, listener config.ListenerConfig) error {
 	opts := []notify.Option{
-		notify.WithURL(i.cfg.MXRaVen.NotificationURL),
-		notify.WithCredentials(listener.KeyPrefix, listener.Secret()),
+		notify.WithURL(i.cfg.Corbie.NotificationURL),
+		notify.WithCredentials(listener.Username, listener.Secret()),
 		notify.WithListener(listener.ID),
 		notify.WithErrorHandler(func(err error) {
 			i.log.Warn("notification stream error", "listener", listener.ID, "error", err)
@@ -113,7 +113,7 @@ func (i *Ingester) consume(ctx context.Context, listener config.ListenerConfig) 
 		return fmt.Errorf("connect notification listener %s: %w", listener.ID, err)
 	}
 	defer func() { _ = client.Close() }()
-	i.log.Info("consuming mxRaven notifications", "listener", listener.ID, "kind", listener.Kind)
+	i.log.Info("consuming Corbie notifications", "listener", listener.ID, "kind", listener.Kind)
 	if err := client.Consume(ctx, func(ctx context.Context, event notify.Event) error {
 		return i.handleEvent(ctx, listener.Kind, event)
 	}); err != nil {
@@ -130,6 +130,8 @@ func (i *Ingester) handleEvent(ctx context.Context, kind string, event notify.Ev
 		return ctx.Err()
 	}
 	switch {
+	case event.Fault != nil:
+		return i.handleFault(ctx, event.Fault)
 	case event.Accepted != nil && kind == "mta":
 		return i.handleAccepted(ctx, event.Accepted)
 	case event.Accepted != nil && kind == "submission":
@@ -143,21 +145,47 @@ func (i *Ingester) handleEvent(ctx context.Context, kind string, event notify.Ev
 	}
 }
 
-func (i *Ingester) handleSubmissionAccepted(ctx context.Context, payload *webhook.InboundEmail) error {
+func (i *Ingester) handleFault(ctx context.Context, fault *notify.FaultEvent) error {
+	if fault == nil {
+		return nil
+	}
+	i.log.Warn("Corbie routing script fault; message deferred",
+		"message_ref", fault.MessageRef, "listener", fault.ListenerID,
+		"recipient", fault.Recipient, "revision", fault.ScriptRevision,
+		"reason", fault.Fault.Reason, "error", fault.Fault.Message,
+		"line", fault.Fault.Line, "suppressed_faults", fault.SuppressedFaults,
+		"response", fault.SMTPResponse)
+	return nil
+}
+
+func (i *Ingester) handleSubmissionAccepted(ctx context.Context, payload *notify.AcceptedMessage) error {
 	if payload == nil || (payload.MessageRef == "" && payload.TaskID == "") {
 		return nil
 	}
+	fromAddress := submissionSender(payload)
 	var accountID int64
-	if account, err := i.store.AccountByAddress(ctx, payload.Envelope.MailFrom); err == nil {
+	if account, err := i.store.AccountByAddress(ctx, fromAddress); err == nil {
 		accountID = account.ID
 	}
 	return i.store.UpsertOutboundAccepted(ctx, store.Outbound{
 		AccountID: accountID, MessageRef: payload.MessageRef, TaskID: payload.TaskID,
-		FromAddress: payload.Envelope.MailFrom, Recipients: payload.Envelope.RcptTo,
+		FromAddress: fromAddress, Recipients: payload.Envelope.RcptTo,
 		Subject: payload.Message.Subject, Status: "accepted",
 		AcceptedAt: time.Unix(payload.AcceptedAtUTC, 0).UTC(),
 		OccurredAt: time.Unix(payload.OccurredAtUTC, 0).UTC(),
 	})
+}
+
+// submissionSender prefers the visible From mailbox over the envelope sender.
+// Corbie rewrites an outbound submission's envelope return path to its bounce
+// address, while its accepted event still carries the original From header.
+func submissionSender(payload *notify.AcceptedMessage) string {
+	if len(payload.Message.From) > 0 {
+		if addresses, err := mail.ParseAddressList(strings.Join(payload.Message.From, ", ")); err == nil && len(addresses) > 0 {
+			return addresses[0].Address
+		}
+	}
+	return payload.Envelope.MailFrom
 }
 
 func (i *Ingester) handleSubmissionAttempt(ctx context.Context, attempt *notify.AttemptEvent) error {
@@ -174,7 +202,7 @@ func (i *Ingester) handleSubmissionAttempt(ctx context.Context, attempt *notify.
 	})
 }
 
-func (i *Ingester) handleAccepted(ctx context.Context, payload *webhook.InboundEmail) error {
+func (i *Ingester) handleAccepted(ctx context.Context, payload *notify.AcceptedMessage) error {
 	if payload == nil {
 		return nil
 	}
@@ -260,15 +288,15 @@ func (i *Ingester) handleAttempt(ctx context.Context, attempt *notify.AttemptEve
 	if attempt == nil {
 		return nil
 	}
-	i.log.Info("mxRaven attempt", "channel", attempt.Channel, "status", attempt.Status,
+	i.log.Info("Corbie attempt", "channel", attempt.Channel, "status", attempt.Status,
 		"task", attempt.TaskID, "correlation", attempt.CorrelationID, "object_key", attempt.ObjectKey,
 		"message_ref", attempt.MessageRef)
 	if attempt.Channel != notify.ChannelS3 {
 		return nil
 	}
-	if attempt.Status != webhook.StatusDelivered || attempt.ObjectKey == "" {
-		if attempt.Status == webhook.StatusFailed || attempt.Status == webhook.StatusExpired {
-			i.log.Warn("mxRaven S3 archive attempt failed",
+	if attempt.Status != notify.StatusDelivered || attempt.ObjectKey == "" {
+		if attempt.Status == notify.StatusFailed || attempt.Status == notify.StatusExpired {
+			i.log.Warn("Corbie S3 archive attempt failed",
 				"task", attempt.TaskID, "correlation", attempt.CorrelationID,
 				"reason", attempt.Reason, "message", attempt.Message)
 		}

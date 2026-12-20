@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/synqronlabs/perch/internal/config"
-	"github.com/synqronlabs/perch/internal/mxauth"
+	"github.com/synqronlabs/perch/internal/corbieauth"
 	"github.com/synqronlabs/perch/internal/provision"
 	cli "github.com/urfave/cli/v3"
 	"golang.org/x/term"
@@ -19,18 +19,18 @@ import (
 func setupCommand() *cli.Command {
 	return &cli.Command{
 		Name:  "setup",
-		Usage: "create the mxRaven domain, listeners, keys, and routes",
+		Usage: "create the Corbie domain, listeners, credentials, and routing script",
 		Flags: []cli.Flag{
 			configFlag(""),
 			&cli.StringFlag{Name: "data-dir", Usage: "data directory"},
 			&cli.StringFlag{Name: "hostname", Usage: "server hostname"},
-			&cli.StringFlag{Name: "token", Value: os.Getenv("MXRAVEN_API_TOKEN"), Usage: "control-plane bearer token for non-interactive use (otherwise approve perch in the browser)"},
-			&cli.StringFlag{Name: "issuer", Value: envOrDefault("MXRAVEN_ISSUER", mxauth.DefaultIssuer), Usage: "mxRaven identity issuer URL"},
-			&cli.StringFlag{Name: "dashboard-url", Value: envOrDefault("MXRAVEN_DASHBOARD_URL", mxauth.DefaultDashboardURL), Usage: "mxRaven dashboard URL used for connected-app approval"},
-			&cli.StringFlag{Name: "client-id", Value: envOrDefault("MXRAVEN_CLIENT_ID", mxauth.DefaultClientID), Usage: "connected-app client ID (defaults to the registered perch client)"},
+			&cli.StringFlag{Name: "token", Value: os.Getenv("CORBIE_API_TOKEN"), Usage: "workspace API token (cbt_...) for non-interactive use (otherwise approve perch in the browser)"},
+			&cli.StringFlag{Name: "issuer", Value: envOrDefault("CORBIE_ISSUER", corbieauth.DefaultIssuer), Usage: "Corbie identity issuer URL"},
+			&cli.StringFlag{Name: "dashboard-url", Value: envOrDefault("CORBIE_DASHBOARD_URL", corbieauth.DefaultDashboardURL), Usage: "Corbie dashboard URL used for connected-app approval"},
+			&cli.StringFlag{Name: "client-id", Value: envOrDefault("CORBIE_CLIENT_ID", corbieauth.DefaultClientID), Usage: "connected-app client ID (defaults to the registered perch client)"},
 			&cli.BoolFlag{Name: "no-browser", Usage: "print the approval URL without opening a browser"},
 			&cli.StringFlag{Name: "base-url", Usage: "control-plane base URL"},
-			&cli.StringFlag{Name: "workspace", Usage: "mxRaven workspace slug"},
+			&cli.StringFlag{Name: "workspace", Usage: "Corbie workspace slug"},
 			&cli.StringFlag{Name: "domain", Usage: "mail domain"},
 			&cli.StringFlag{Name: "inbound-domain", Usage: "inbound domain (defaults to --domain)"},
 			&cli.StringFlag{Name: "sending-domain", Usage: "sending domain (defaults to --domain)"},
@@ -44,9 +44,9 @@ func setupCommand() *cli.Command {
 			&cli.Float64Flag{Name: "mta-task-rate", Usage: "MTA tasks per minute"},
 			&cli.IntFlag{Name: "mta-burst", Usage: "MTA rate-limit burst"},
 			&cli.IntFlag{Name: "mta-concurrency", Usage: "MTA max concurrency"},
-			&cli.BoolFlag{Name: "dry-run", Usage: "print planned operations without calling mxRaven"},
+			&cli.BoolFlag{Name: "dry-run", Usage: "print planned operations without calling Corbie"},
 			&cli.BoolFlag{Name: "force", Usage: "overwrite an existing configuration"},
-			&cli.BoolFlag{Name: "wait", Usage: "wait for mxRaven DNS verification after setup"},
+			&cli.BoolFlag{Name: "wait", Usage: "wait for Corbie DNS verification after setup"},
 			&cli.DurationFlag{Name: "wait-timeout", Value: 10 * time.Minute, Usage: "DNS verification timeout"},
 			&cli.DurationFlag{Name: "wait-interval", Value: 15 * time.Second, Usage: "DNS verification poll interval"},
 			&cli.StringFlag{Name: "storage", Value: "sqlite", Usage: "storage mode: sqlite or s3"},
@@ -194,7 +194,7 @@ func runSetup(ctx context.Context, cmd *cli.Command) error {
 	}
 	var tokenSource func(context.Context, string) (string, error)
 	if token == "" && !cmd.Bool("dry-run") {
-		authCfg := mxauth.Config{
+		authCfg := corbieauth.Config{
 			Issuer:       cmd.String("issuer"),
 			DashboardURL: cmd.String("dashboard-url"),
 			ClientID:     cmd.String("client-id"),
@@ -202,7 +202,7 @@ func runSetup(ctx context.Context, cmd *cli.Command) error {
 		if err := authCfg.Validate(); err != nil {
 			return err
 		}
-		auth, err := mxauth.Start(ctx, authCfg)
+		auth, err := corbieauth.Start(ctx, authCfg)
 		if err != nil {
 			return err
 		}
@@ -211,23 +211,23 @@ func runSetup(ctx context.Context, cmd *cli.Command) error {
 		fmt.Fprintf(os.Stderr, "  %s\n\n", consentURL)
 		fmt.Fprintf(os.Stderr, "Code: %s\n\n", auth.UserCode)
 		if !cmd.Bool("no-browser") && term.IsTerminal(int(os.Stderr.Fd())) {
-			if err := mxauth.OpenBrowser(consentURL); err != nil {
+			if err := corbieauth.OpenBrowser(consentURL); err != nil {
 				fmt.Fprintf(os.Stderr, "Could not open a browser: %v\n", err)
 			}
 		}
 		fmt.Fprintln(os.Stderr, "Waiting for approval...")
-		authToken, err := mxauth.Wait(ctx, authCfg, auth)
+		authToken, err := corbieauth.Wait(ctx, authCfg, auth)
 		if err != nil {
 			switch {
-			case errors.Is(err, mxauth.ErrAccessDenied):
-				return errors.New("mxRaven access was denied")
-			case errors.Is(err, mxauth.ErrExpired):
-				return errors.New("the mxRaven approval code expired; run perch setup again")
+			case errors.Is(err, corbieauth.ErrAccessDenied):
+				return errors.New("access to Corbie was denied")
+			case errors.Is(err, corbieauth.ErrExpired):
+				return errors.New("the Corbie approval code expired; run perch setup again")
 			default:
-				return fmt.Errorf("authorize perch with mxRaven: %w", err)
+				return fmt.Errorf("authorize perch with Corbie: %w", err)
 			}
 		}
-		source := mxauth.NewTokenSource(authCfg, authToken)
+		source := corbieauth.NewTokenSource(authCfg, authToken)
 		tokenSource = func(ctx context.Context, _ string) (string, error) {
 			return source.Token(ctx)
 		}
@@ -267,7 +267,7 @@ func runSetup(ctx context.Context, cmd *cli.Command) error {
 		return nil
 	}
 	cfg.Storage = result.Config.Storage
-	cfg.MXRaVen = result.Config.MXRaVen
+	cfg.Corbie = result.Config.Corbie
 	cfg.Setup = result.Config.Setup
 	if err := config.Save(path, cfg); err != nil {
 		return err

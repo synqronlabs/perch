@@ -15,7 +15,7 @@ import (
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapserver"
-	ravenmime "github.com/synqronlabs/mxraven-go/mail/mime"
+	corbieMime "github.com/synqronlabs/corbie-go/v2/mail/mime"
 	xhtml "golang.org/x/net/html"
 )
 
@@ -66,7 +66,7 @@ type Search struct {
 // Parse parses a raw message. It never returns a partially initialized result:
 // malformed messages fall back to a minimal header-only parse.
 func Parse(raw []byte) (*Result, error) {
-	email, err := ravenmime.ParseEmail(raw)
+	email, err := corbieMime.ParseEmail(raw)
 	if err != nil {
 		return parseFallback(raw), nil
 	}
@@ -153,7 +153,7 @@ func buildSearch(result *Result) Search {
 	}
 }
 
-func convertAddresses(in []ravenmime.Address) []Address {
+func convertAddresses(in []corbieMime.Address) []Address {
 	out := make([]Address, 0, len(in))
 	for _, address := range in {
 		out = append(out, Address{Name: address.Name, Address: address.Address})
@@ -161,7 +161,7 @@ func convertAddresses(in []ravenmime.Address) []Address {
 	return out
 }
 
-func convertHeaders(in []ravenmime.Header) []Header {
+func convertHeaders(in []corbieMime.Header) []Header {
 	out := make([]Header, 0, len(in))
 	for _, header := range in {
 		out = append(out, Header{Name: header.Name, Value: header.Value})
@@ -196,7 +196,7 @@ func joinAddresses(addresses []Address) string {
 	return strings.Join(parts, ", ")
 }
 
-func headerValue(headers []ravenmime.Header, name string) string {
+func headerValue(headers []corbieMime.Header, name string) string {
 	for _, header := range headers {
 		if strings.EqualFold(header.Name, name) {
 			return header.Value

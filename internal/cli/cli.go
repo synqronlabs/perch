@@ -72,7 +72,7 @@ func RootCommand() *cli.Command {
 func newRootCommand() *cli.Command {
 	return &cli.Command{
 		Name:         "perch",
-		Usage:        "a small IMAP mailbox service backed by mxRaven",
+		Usage:        "a small IMAP mailbox service backed by Corbie",
 		Version:      version(),
 		Writer:       os.Stderr,
 		ErrWriter:    os.Stderr,

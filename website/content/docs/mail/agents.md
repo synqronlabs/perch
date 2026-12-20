@@ -18,8 +18,8 @@ vendor-specific mailbox API.
   summarization, or archival.
 - **Local or remote.** The same commands work against a local perch server or
   any remote IMAP/SMTP server.
-- **No public IP.** perch can sit behind NAT or CGNAT while mxRaven handles the
-  public mail edge.
+- **No public IP.** perch can sit behind NAT or CGNAT while Corbie handles the
+  public mail edge. Corbie is open source under AGPL-3.0.
 
 ## Install the agent skill
 
@@ -98,7 +98,7 @@ perch mail list --json
 perch mail search -q 'unseen' --json --limit 5
 ```
 
-`doctor` checks SQLite/FTS5, TLS, DNS, S3, mxRaven listeners, and submission.
+`doctor` checks SQLite/FTS5, TLS, DNS, S3, Corbie listeners, and submission.
 It is the quickest way to separate a harness problem from a server problem.
 
 ### 4. Remote harnesses
@@ -134,7 +134,7 @@ perch mail send \
   --in-reply-to 'abc123@example.com' \
   --references 'abc123@example.com'
 
-# 4. Confirm mxRaven delivery status.
+# 4. Confirm Corbie delivery status.
 perch outbound list --account agent-a@example.com --limit 5
 ```
 
@@ -206,7 +206,7 @@ Existing files are not overwritten unless `--overwrite` is passed.
 perch outbound list --limit 20
 ```
 
-Statuses from mxRaven are `accepted`, `delivered`, `deferred`, `failed`,
+Statuses from Corbie are `accepted`, `delivered`, `deferred`, `failed`,
 `expired`, and `suppressed`. If a send times out, do not immediately resend:
 check `outbound list` and the Sent mailbox first. The upstream may already have
 accepted the message.
@@ -226,7 +226,8 @@ Applications can use the same primitives directly:
 
 - Prefer `--password-file`, `--password-stdin`, or `PERCH_IMAP_PASSWORD` over
   `--password`, which is visible in process listings.
-- Use the account password, not the mxRaven API token, for IMAP and SMTP.
+- Use the account password, not the Corbie workspace API token or listener
+  credential, for IMAP and SMTP.
 - Give each agent a separate account or alias where possible.
 - Use TLS for any non-loopback connection. Use `--ca-file` for a private CA and
   `--insecure` only for temporary testing.

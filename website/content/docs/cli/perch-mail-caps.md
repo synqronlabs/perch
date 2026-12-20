@@ -46,7 +46,7 @@ Aliases: `capabilities`.
 ```sh
 perch mail caps
 
-perch mail caps --smtp-server smtp.mxraven.email:587
+perch mail caps --smtp-server smtp.corbie.mx:587
 ```
 
 ## See also

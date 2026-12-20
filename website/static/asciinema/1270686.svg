@@ -41,17 +41,17 @@
       </tspan><tspan y="167.99995800000002">
         <tspan dy="1em" x="0.0">TYPE   NAME                            VALUE                                                               PRIORITY                    </tspan>
       </tspan><tspan y="186.66662000000002">
-        <tspan dy="1em" x="0.0">CNAME  bounces.perch.kush.in           vqiezua2jrndzmxwubrvzucfuee.bounces.dns.mxraven.email                                           </tspan>
+        <tspan dy="1em" x="0.0">CNAME  bounces.perch.kush.in           vqiezua2jrndzmxwubrvzucfuee.bounces.corbie.mx                                           </tspan>
       </tspan><tspan y="205.33328200000003">
-        <tspan dy="1em" x="0.0">CNAME  mxr1._domainkey.perch.kush.in   vqiezua2jrndzmxwubrvzucfuee.mxr1._domainkey.dkim.dns.mxraven.email                              </tspan>
+        <tspan dy="1em" x="0.0">CNAME  s1._domainkey.perch.kush.in   vqiezua2jrndzmxwubrvzucfuee.s1._domainkey.dkim.corbie.mx                              </tspan>
       </tspan><tspan y="223.99994400000003">
-        <tspan dy="1em" x="0.0">CNAME  mxr2._domainkey.perch.kush.in   vqiezua2jrndzmxwubrvzucfuee.mxr2._domainkey.dkim.dns.mxraven.email                              </tspan>
+        <tspan dy="1em" x="0.0">CNAME  s2._domainkey.perch.kush.in   vqiezua2jrndzmxwubrvzucfuee.s2._domainkey.dkim.corbie.mx                              </tspan>
       </tspan><tspan y="242.66660600000003">
         <tspan dy="1em" x="0.0">TXT    _dmarc.perch.kush.in            v=DMARC1; p=quarantine                                                                          </tspan>
       </tspan><tspan y="261.33326800000003">
-        <tspan dy="1em" x="0.0">TXT    _mxraven-inbound.perch.kush.in  mxraven-inbound=inb-vepf4zao4ivsfsou4rq2xxdlav4                                                 </tspan>
+        <tspan dy="1em" x="0.0">TXT    _corbie-inbound.perch.kush.in  corbie-inbound=inb-vepf4zao4ivsfsou4rq2xxdlav4                                                 </tspan>
       </tspan><tspan y="279.99993">
-        <tspan dy="1em" x="0.0">MX     perch.kush.in                   smtp.mxraven.email                                                                              </tspan>
+        <tspan dy="1em" x="0.0">MX     perch.kush.in                   smtp.corbie.mx                                                                              </tspan>
       </tspan><tspan y="298.66659200000004">
         <tspan dy="1em" x="0.0">                                                                                                                                       </tspan>
       </tspan><tspan y="317.333254">

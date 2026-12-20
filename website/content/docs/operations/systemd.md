@@ -21,7 +21,7 @@ sudo useradd --system --home-dir /var/lib/perch --shell /usr/sbin/nologin perch
 sudo install -Dm0755 perch /usr/local/bin/perch
 sudo install -d -m 0700 -o perch -g perch /etc/perch /var/lib/perch
 
-# Provision mxRaven and write the config as the service user. The device code
+# Provision Corbie and write the config as the service user. The device code
 # is printed; approve it from a browser, or pass --token for unattended setup.
 sudo -u perch -H /usr/local/bin/perch setup \
   --config /etc/perch/perch.yaml \
@@ -110,8 +110,8 @@ remove the `ExecReload` line: SIGHUP would terminate the process.
 ## 3. Optional: secrets from the environment
 
 `perch setup` writes listener and S3 secrets inline into the `0600` config by
-default. To keep them out of YAML, replace `key_secret:` with
-`key_secret_env: PERCH_MXRAVEN_KEY_SECRET` (and similarly for the submission
+default. To keep them out of YAML, replace `secret:` with
+`secret_env: PERCH_CORBIE_MTA_SECRET` (and similarly for the submission
 listener) and `secret_key:` with `secret_key_env: PERCH_S3_SECRET_KEY`, then
 put the values in `/etc/perch/perch.env`:
 
@@ -119,8 +119,8 @@ put the values in `/etc/perch/perch.env`:
 sudo install -m 0600 /dev/null /etc/perch/perch.env
 sudo tee /etc/perch/perch.env >/dev/null <<'EOF'
 PERCH_S3_SECRET_KEY=...
-PERCH_MXRAVEN_KEY_SECRET=...
-PERCH_MXRAVEN_SUBMISSION_KEY_SECRET=...
+PERCH_CORBIE_MTA_SECRET=...
+PERCH_CORBIE_SUBMISSION_SECRET=...
 EOF
 ```
 

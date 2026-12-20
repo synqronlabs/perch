@@ -10,7 +10,7 @@ perch doctor --config /etc/perch/perch.yaml
 ```
 
 `perch doctor` checks SQLite integrity and FTS5, TLS certificate files, DNS,
-S3 connectivity, and mxRaven listeners. Run it as the same user that runs
+S3 connectivity, and Corbie listeners. Run it as the same user that runs
 `perch serve`.
 
 ## Setup authorization fails
@@ -21,17 +21,17 @@ S3 connectivity, and mxRaven listeners. Run it as the same user that runs
   dashboard must match the `--workspace` value. Open the printed link again and
   choose the right workspace.
 - **You cannot approve the application.** Approval requires the workspace owner
-  role. Operators and auditors can see connections but cannot create or revoke
+  or admin role. Operators can see connections but cannot approve or revoke
   them.
 - **No browser on this machine.** Use `--no-browser`, open the printed address
   on another device, then leave the command running.
 - **No client ID configured.** perch releases include the registered client ID.
-  For a local build, set `MXRAVEN_CLIENT_ID` or pass `--client-id`.
-- **You need unattended setup.** Pass `--token` or set `MXRAVEN_API_TOKEN` with a
-  workspace-scoped API token. See
-  [Use an API token for automation](getting-started/mxraven-api-key.md).
+  For a local build, set `CORBIE_CLIENT_ID` or pass `--client-id`.
+- **You need unattended setup.** Pass `--token` or set `CORBIE_API_TOKEN` with a
+  workspace API token. See
+  [Use an API token for automation](getting-started/corbie-api-key.md).
 
-To revoke perch's access, open the workspace in the mxRaven dashboard and
+To revoke perch's access, open the workspace in the Corbie dashboard and
 remove the connection under **Connected applications**. Revocation takes effect
 on the next API call.
 
@@ -55,7 +55,7 @@ on the next API call.
 
 ## Authentication fails
 
-- `perch mail` uses the account password, not the mxRaven API key.
+- `perch mail` uses the account password, not the Corbie workspace API token or listener credential.
 - `perch account passwd` changes the local account password.
 - Check `authlimit` logs if logins are being throttled.
 - For submission, the `From` address must be an account address, alias, or
@@ -74,7 +74,7 @@ on the next API call.
 - `secret_key_env` names the environment variable; systemd reads it from
   `EnvironmentFile`.
 - Run `perch reconcile` to force a scan.
-- Check that mxRaven's `S3_STORE` rule writes to the same bucket and prefix.
+- Check that the MTA listener routing script archives through the configured storage integration and that `storage.s3.key_template` matches the object keys.
 
 ## systemd service exits
 

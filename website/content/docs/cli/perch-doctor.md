@@ -14,7 +14,7 @@ perch doctor [OPTIONS]
 
 ## Description
 
-Run integrity and connectivity checks for SQLite/FTS5, TLS certificate files, DNS, S3, and configured mxRaven listeners. The command exits non-zero when a check fails.
+Run integrity and connectivity checks for SQLite/FTS5, TLS certificate files, DNS, S3, and configured Corbie listeners. The command exits non-zero when a check fails.
 
 ## Notes
 

@@ -129,9 +129,9 @@ func (s *Store) MessageByUID(ctx context.Context, mailboxID int64, uid uint32) (
 		WHERE m.mailbox_id = ? AND m.uid = ?`, mailboxID, uid))
 }
 
-// MessageByTaskID returns one message by mxRaven task identifier.
+// MessageByTaskID returns one message by Corbie task identifier.
 
-// MessageByTaskID returns one message by mxRaven task identifier.
+// MessageByTaskID returns one message by Corbie task identifier.
 func (s *Store) MessageByTaskID(ctx context.Context, taskID string) (Message, error) {
 	return scanMessage(s.reader.QueryRowContext(ctx, `SELECT `+messageColumns+messageFrom+`
 		WHERE m.mxr_task_id = ? OR m.mxr_correlation_id = ? ORDER BY m.id LIMIT 1`, taskID, taskID))
@@ -266,7 +266,7 @@ func scanMessage(row rowScanner) (Message, error) {
 	return m, nil
 }
 
-// SetS3Key binds a message to its mxRaven S3 object. taskID may be either the
+// SetS3Key binds a message to its Corbie S3 object. taskID may be either the
 // accepted task ID or the S3 attempt's correlation ID.
 
 func mustJSON(value any) string {
