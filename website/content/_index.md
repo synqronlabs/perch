@@ -35,7 +35,7 @@ description: A single-binary IMAP and SMTP server with a POSIX CLI, by Corbie.
     </h1>
     <div class="hero-actions">
       <a class="button button--primary" href="{{< relref "/docs/getting-started/installation" >}}">Get started</a>
-      <a class="button button--secondary" href="https://tryperch.corbie.sh/">Live demo</a>
+      <a class="button button--secondary" href="{{< relref "/docs" >}}">Docs</a>
     </div>
     <button class="install" type="button" aria-label="Copy install command">
       <span class="prompt" aria-hidden="true">$</span>
